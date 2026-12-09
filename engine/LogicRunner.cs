@@ -363,10 +363,83 @@ case "closepopup":
         case "log":
             ExecuteLog(child);
             break;
-        //ishlamadiku
 
-// LogicRunner.cs metodlari:
-
+        // ══════════ GENERATIVE OS & PERSONAL EPHEMERAL SOFTWARE COMMANDS ══════════
+        case "scanfiles":
+        case "listfiles":
+            ExecuteOsScanFiles(child);
+            break;
+        case "inspectlatest":
+        case "latestfile":
+            ExecuteOsInspectLatest(child);
+            break;
+        case "inspectfile":
+            ExecuteOsInspectFile(child);
+            break;
+        case "loadtable":
+        case "readtable":
+            ExecuteOsLoadTable(child);
+            break;
+        case "loadgallery":
+            ExecuteOsLoadGallery(child);
+            break;
+        case "loadpreview":
+            ExecuteOsLoadPreview(child);
+            break;
+        case "navigate":
+        case "browse":
+            ExecuteOsBrowserAction(child, "navigate");
+            break;
+        case "browserback":
+        case "goback":
+            ExecuteOsBrowserAction(child, "back");
+            break;
+        case "browserforward":
+        case "goforward":
+            ExecuteOsBrowserAction(child, "forward");
+            break;
+        case "browserreload":
+        case "reload":
+            ExecuteOsBrowserAction(child, "reload");
+            break;
+        case "execscript":
+        case "evaljs":
+            ExecuteOsBrowserAction(child, "script");
+            break;
+        case "gallerydelete":
+            ExecuteOsGalleryAction(child, "delete");
+            break;
+        case "gallerynext":
+            ExecuteOsGalleryAction(child, "next");
+            break;
+        case "galleryprev":
+            ExecuteOsGalleryAction(child, "prev");
+            break;
+        case "gallerytogglemark":
+            ExecuteOsGalleryAction(child, "mark");
+            break;
+        case "gallerydeletemarked":
+            ExecuteOsGalleryAction(child, "deletemarked");
+            break;
+        case "trashfile":
+        case "recyclefile":
+            ExecuteOsTrashFile(child);
+            break;
+        case "revealfile":
+        case "showinexplorer":
+            ExecuteOsRevealFile(child);
+            break;
+        case "openpath":
+        case "openwithdefault":
+            ExecuteOsOpenPath(child);
+            break;
+        case "pickfolder":
+        case "browsefolder":
+            ExecuteOsPickFolder(child);
+            break;
+        case "pickfile":
+            ExecuteOsPickFile(child);
+            break;
 
         // Custom / Plugin Commands
         default:
@@ -4918,7 +4991,307 @@ private bool EvaluateSingleCondition(string condition)
             XmlAttribute attr = node.Attributes[name];
             return attr != null ? attr.Value : defaultValue;
         }
-        
+
+        public string ResolveTemplate(string text)
+        {
+            return ReplaceStateVariables(text);
+        }
+
+        #endregion
+
+        #region Generative OS Commands
+
+        private void ExecuteOsScanFiles(XmlNode node)
+        {
+            string folder = ReplaceStateVariables(GetAttribute(node, "Folder", GetAttribute(node, "Path", "$Downloads")));
+            string exts = ReplaceStateVariables(GetAttribute(node, "Extensions", GetAttribute(node, "Filter", "")));
+            bool recursive = GetAttribute(node, "Recursive", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+            string sort = GetAttribute(node, "Sort", "newest");
+            int limit = 500;
+            int.TryParse(ReplaceStateVariables(GetAttribute(node, "Limit", "500")), out limit);
+
+            string targetVar = GetAttribute(node, "Result", GetAttribute(node, "Var", "_scannedFiles"));
+            string countVar = GetAttribute(node, "CountVar", targetVar + "_count");
+            string listControl = GetAttribute(node, "Control", "");
+
+            List<UvelSystemApi.UvelFileEntry> files = UvelSystemApi.ScanDirectory(folder, exts, recursive, sort, limit, _engine.CurrentXmlPath);
+            _engine.SetVariable(targetVar, UvelSystemApi.FileEntriesToJson(files));
+            _engine.SetVariable(countVar, files.Count);
+            if (files.Count > 0)
+            {
+                _engine.SetVariable(targetVar + "_firstPath", files[0].FullPath);
+                _engine.SetVariable(targetVar + "_firstName", files[0].Name);
+            }
+
+            if (!string.IsNullOrEmpty(listControl))
+            {
+                FrameworkElement ctrl = _engine.GetControl(listControl);
+                if (ctrl is UvelDataTableView)
+                {
+                    ((UvelDataTableView)ctrl).LoadFromRawData(UvelSystemApi.FileEntriesToJson(files), files.Count);
+                }
+                else if (ctrl is ListBox)
+                {
+                    ListBox lb = (ListBox)ctrl;
+                    lb.Items.Clear();
+                    foreach (UvelSystemApi.UvelFileEntry f in files)
+                    {
+                        ListBoxItem item = new ListBoxItem
+                        {
+                            Content = f.Name + "  (" + f.SizeHuman + " · " + f.ModifiedHuman + ")",
+                            Tag = f.FullPath
+                        };
+                        lb.Items.Add(item);
+                    }
+                }
+            }
+        }
+
+        private void ExecuteOsInspectLatest(XmlNode node)
+        {
+            string folder = ReplaceStateVariables(GetAttribute(node, "Folder", GetAttribute(node, "Path", "$Downloads")));
+            string exts = ReplaceStateVariables(GetAttribute(node, "Extensions", ""));
+            bool recursive = GetAttribute(node, "Recursive", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+            string prefix = GetAttribute(node, "Prefix", "latest");
+            string previewControl = GetAttribute(node, "PreviewControl", GetAttribute(node, "Control", ""));
+            string tableControl = GetAttribute(node, "TableControl", "");
+
+            UvelSystemApi.UvelFileEntry latest = UvelSystemApi.GetLatestFile(folder, exts, recursive, _engine.CurrentXmlPath);
+            if (latest == null)
+            {
+                _engine.SetVariable(prefix + "_found", false);
+                _engine.SetVariable(prefix + "_name", "No files found");
+                _engine.SetVariable(prefix + "_path", "");
+                _engine.SetVariable(prefix + "_kind", "none");
+                return;
+            }
+
+            _engine.SetVariable(prefix + "_found", true);
+            _engine.SetVariable(prefix + "_name", latest.Name);
+            _engine.SetVariable(prefix + "_path", latest.FullPath);
+            _engine.SetVariable(prefix + "_ext", latest.Extension);
+            _engine.SetVariable(prefix + "_kind", latest.Kind);
+            _engine.SetVariable(prefix + "_size", latest.SizeHuman);
+            _engine.SetVariable(prefix + "_modified", latest.ModifiedHuman);
+            _engine.SetVariable(prefix + "_dir", latest.DirectoryPath);
+
+            if (!string.IsNullOrEmpty(previewControl))
+            {
+                FrameworkElement ctrl = _engine.GetControl(previewControl);
+                if (ctrl is UvelFilePreviewHost)
+                    ((UvelFilePreviewHost)ctrl).LoadFile(latest.FullPath);
+            }
+
+            if (!string.IsNullOrEmpty(tableControl))
+            {
+                FrameworkElement tCtrl = _engine.GetControl(tableControl);
+                if (tCtrl is UvelDataTableView)
+                    ((UvelDataTableView)tCtrl).LoadFromFile(latest.FullPath);
+            }
+        }
+
+        private void ExecuteOsInspectFile(XmlNode node)
+        {
+            string path = ReplaceStateVariables(GetAttribute(node, "Path", GetAttribute(node, "File", "")));
+            string prefix = GetAttribute(node, "Prefix", "file");
+            UvelSystemApi.UvelFileInspection info = UvelSystemApi.InspectFile(path, 500, _engine.CurrentXmlPath);
+            _engine.SetVariable(prefix + "_exists", info.Exists);
+            _engine.SetVariable(prefix + "_name", info.Name ?? "");
+            _engine.SetVariable(prefix + "_path", info.FullPath ?? "");
+            _engine.SetVariable(prefix + "_kind", info.Kind ?? "unknown");
+            _engine.SetVariable(prefix + "_size", info.SizeHuman ?? "0 B");
+            _engine.SetVariable(prefix + "_modified", info.ModifiedHuman ?? "");
+            _engine.SetVariable(prefix + "_rows", info.RowCount);
+            _engine.SetVariable(prefix + "_cols", info.ColumnCount);
+            _engine.SetVariable(prefix + "_text", info.TextPreview ?? "");
+        }
+
+        private void ExecuteOsLoadTable(XmlNode node)
+        {
+            string ctrlName = GetAttribute(node, "Control", "");
+            string path = ReplaceStateVariables(GetAttribute(node, "File", GetAttribute(node, "Source", GetAttribute(node, "Path", ""))));
+            string rawData = ReplaceStateVariables(GetAttribute(node, "Data", ""));
+            int maxRows = 5000;
+            int.TryParse(GetAttribute(node, "MaxRows", "5000"), out maxRows);
+
+            FrameworkElement ctrl = _engine.GetControl(ctrlName);
+            UvelDataTableView table = ctrl as UvelDataTableView;
+            if (table == null) return;
+
+            if (!string.IsNullOrWhiteSpace(path))
+                table.LoadFromFile(path, maxRows);
+            else if (!string.IsNullOrWhiteSpace(rawData))
+                table.LoadFromRawData(rawData, maxRows);
+        }
+
+        private void ExecuteOsLoadGallery(XmlNode node)
+        {
+            string ctrlName = GetAttribute(node, "Control", "");
+            string folder = ReplaceStateVariables(GetAttribute(node, "Folder", GetAttribute(node, "Path", "$Pictures")));
+            bool recursive = GetAttribute(node, "Recursive", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+            string sort = GetAttribute(node, "Sort", "newest");
+            int limit = 5000;
+            int.TryParse(GetAttribute(node, "Limit", "5000"), out limit);
+
+            UvelImageGalleryView gallery = _engine.GetControl(ctrlName) as UvelImageGalleryView;
+            if (gallery != null)
+                gallery.LoadFolder(folder, recursive, sort, limit);
+        }
+
+        private void ExecuteOsLoadPreview(XmlNode node)
+        {
+            string ctrlName = GetAttribute(node, "Control", "");
+            string path = ReplaceStateVariables(GetAttribute(node, "File", GetAttribute(node, "Path", GetAttribute(node, "Source", ""))));
+            UvelFilePreviewHost preview = _engine.GetControl(ctrlName) as UvelFilePreviewHost;
+            if (preview != null && !string.IsNullOrWhiteSpace(path))
+                preview.LoadFile(path);
+        }
+
+        private void ExecuteOsBrowserAction(XmlNode node, string action)
+        {
+            string ctrlName = GetAttribute(node, "Control", GetAttribute(node, "Browser", ""));
+            UvelWebViewHost web = null;
+
+            if (!string.IsNullOrEmpty(ctrlName))
+            {
+                web = _engine.GetControl(ctrlName) as UvelWebViewHost;
+            }
+            else
+            {
+                foreach (KeyValuePair<string, FrameworkElement> kv in _engine.Controls)
+                {
+                    if (kv.Value is UvelWebViewHost) { web = (UvelWebViewHost)kv.Value; break; }
+                }
+            }
+
+            if (web == null) return;
+
+            switch (action)
+            {
+                case "navigate":
+                    string url = ReplaceStateVariables(GetAttribute(node, "Url", GetAttribute(node, "Source", "")));
+                    if (!string.IsNullOrWhiteSpace(url)) web.Navigate(url);
+                    break;
+                case "back":
+                    web.GoBack();
+                    break;
+                case "forward":
+                    web.GoForward();
+                    break;
+                case "reload":
+                    web.Reload();
+                    break;
+                case "script":
+                    string js = ReplaceStateVariables(GetAttribute(node, "Code", GetAttribute(node, "Script", node.InnerText)));
+                    web.ExecuteScript(js);
+                    break;
+            }
+        }
+
+        private void ExecuteOsGalleryAction(XmlNode node, string action)
+        {
+            string ctrlName = GetAttribute(node, "Control", GetAttribute(node, "Gallery", ""));
+            UvelImageGalleryView gallery = null;
+
+            if (!string.IsNullOrEmpty(ctrlName))
+            {
+                gallery = _engine.GetControl(ctrlName) as UvelImageGalleryView;
+            }
+            else
+            {
+                foreach (KeyValuePair<string, FrameworkElement> kv in _engine.Controls)
+                {
+                    if (kv.Value is UvelImageGalleryView) { gallery = (UvelImageGalleryView)kv.Value; break; }
+                }
+            }
+
+            if (gallery == null) return;
+
+            switch (action)
+            {
+                case "delete": gallery.DeleteSelected(); break;
+                case "next": gallery.SelectNext(); break;
+                case "prev": gallery.SelectPrevious(); break;
+                case "mark": gallery.ToggleMarkSelected(); break;
+                case "deletemarked":
+                    int removed = gallery.DeleteAllMarked();
+                    _engine.SetVariable("_lastBatchDeleted", removed);
+                    break;
+            }
+        }
+
+        private void ExecuteOsTrashFile(XmlNode node)
+        {
+            string path = ReplaceStateVariables(GetAttribute(node, "Path", GetAttribute(node, "File", "")));
+            bool permanent = GetAttribute(node, "Permanent", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+            string resultVar = GetAttribute(node, "Result", "_trashSuccess");
+            bool ok = UvelSystemApi.DeleteFile(path, !permanent, _engine.CurrentXmlPath);
+            _engine.SetVariable(resultVar, ok);
+        }
+
+        private void ExecuteOsRevealFile(XmlNode node)
+        {
+            string path = ReplaceStateVariables(GetAttribute(node, "Path", GetAttribute(node, "File", "")));
+            UvelSystemApi.RevealInExplorer(path, _engine.CurrentXmlPath);
+        }
+
+        private void ExecuteOsOpenPath(XmlNode node)
+        {
+            string path = ReplaceStateVariables(GetAttribute(node, "Path", GetAttribute(node, "File", "")));
+            UvelSystemApi.OpenWithDefaultApp(path, _engine.CurrentXmlPath);
+        }
+
+        private void ExecuteOsPickFolder(XmlNode node)
+        {
+            string resultVar = GetAttribute(node, "Result", GetAttribute(node, "Var", "selectedFolder"));
+            string desc = ReplaceStateVariables(GetAttribute(node, "Title", "Select Folder"));
+            string initial = ReplaceStateVariables(GetAttribute(node, "Initial", ""));
+
+            using (System.Windows.Forms.FolderBrowserDialog dlg = new System.Windows.Forms.FolderBrowserDialog())
+            {
+                dlg.Description = desc;
+                if (!string.IsNullOrEmpty(initial))
+                {
+                    string expanded = UvelSystemApi.ExpandPath(initial, _engine.CurrentXmlPath);
+                    if (System.IO.Directory.Exists(expanded))
+                        dlg.SelectedPath = expanded;
+                }
+                if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                {
+                    _engine.SetVariable(resultVar, dlg.SelectedPath);
+                    string onPick = GetAttribute(node, "onPicked", "");
+                    if (!string.IsNullOrEmpty(onPick))
+                        _engine.ExecuteHandler(onPick);
+                }
+            }
+        }
+
+        private void ExecuteOsPickFile(XmlNode node)
+        {
+            string resultVar = GetAttribute(node, "Result", GetAttribute(node, "Var", "selectedFile"));
+            string filter = GetAttribute(node, "Filter", "All Files (*.*)|*.*");
+            string initial = ReplaceStateVariables(GetAttribute(node, "Initial", ""));
+
+            Microsoft.Win32.OpenFileDialog dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = filter,
+                Title = ReplaceStateVariables(GetAttribute(node, "Title", "Open File"))
+            };
+            if (!string.IsNullOrEmpty(initial))
+            {
+                string expanded = UvelSystemApi.ExpandPath(initial, _engine.CurrentXmlPath);
+                if (System.IO.Directory.Exists(expanded))
+                    dlg.InitialDirectory = expanded;
+            }
+            if (dlg.ShowDialog() == true)
+            {
+                _engine.SetVariable(resultVar, dlg.FileName);
+                string onPick = GetAttribute(node, "onPicked", "");
+                if (!string.IsNullOrEmpty(onPick))
+                    _engine.ExecuteHandler(onPick);
+            }
+        }
+
         #endregion
     }
 }

@@ -15,11 +15,21 @@ namespace Uvel.WPF
     {
         private WpfEngine _engine;
         private Dictionary<string, StyleDefinition> _styles;
+        private List<PendingOsHostMount> _pendingOsMounts;
+
+        private class PendingOsHostMount
+        {
+            public string MountBorderName;
+            public string ControlName;
+            public string TagKind;
+            public XmlNode SourceNode;
+        }
         
         public WpfUI(WpfEngine engine)  
         {
             _engine = engine;
             _styles = new Dictionary<string, StyleDefinition>();
+            _pendingOsMounts = new List<PendingOsHostMount>();
         }
         
         public void ParseStyles(XmlNode stylesNode)
@@ -63,6 +73,7 @@ namespace Uvel.WPF
         
         public Window CreateWindow(XmlNode rootNode, XmlNode uiNode)
 {
+    _pendingOsMounts.Clear();
     string xaml = ConvertToXaml(rootNode, uiNode);
 
     try { File.WriteAllText("debug_output.xaml", xaml, Encoding.UTF8); } catch { }
@@ -85,9 +96,123 @@ namespace Uvel.WPF
     if (window != null && window.Content != null)
     {
         RegisterNamedControlsFromContent(window);
+        HydratePendingOsControls();
     }
 
     return window;
+}
+
+private void HydratePendingOsControls()
+{
+    if (_pendingOsMounts == null || _pendingOsMounts.Count == 0) return;
+
+    foreach (PendingOsHostMount mount in _pendingOsMounts)
+    {
+        FrameworkElement hostElement = _engine.GetControl(mount.MountBorderName);
+        Border mountBorder = hostElement as Border;
+        if (mountBorder == null) continue;
+
+        XmlNode node = mount.SourceNode;
+        string ctrlName = mount.ControlName;
+        FrameworkElement osControl = null;
+
+        switch (mount.TagKind)
+        {
+            case "WebView":
+            {
+                UvelWebViewHost web = new UvelWebViewHost(_engine, ctrlName);
+                web.OnNavigationCompletedHandler = GetAttribute(node, "onNavigationCompleted", GetAttribute(node, "onLoaded", ""));
+                web.OnSourceChangedHandler = GetAttribute(node, "onSourceChanged", GetAttribute(node, "onUrlChanged", ""));
+                web.OnTitleChangedHandler = GetAttribute(node, "onTitleChanged", "");
+                string initialUrl = ResolveValue(GetAttribute(node, "Url", GetAttribute(node, "Source", "")));
+                string initialHtml = GetAttribute(node, "Html", "");
+                mountBorder.Child = web;
+                osControl = web;
+
+                if (!string.IsNullOrWhiteSpace(initialHtml))
+                    web.LoadHtml(initialHtml);
+                else if (!string.IsNullOrWhiteSpace(initialUrl))
+                    web.Navigate(initialUrl);
+                break;
+            }
+            case "DataTable":
+            {
+                bool showSearch = !GetAttribute(node, "ShowSearch", GetAttribute(node, "Searchable", "true")).Equals("false", StringComparison.OrdinalIgnoreCase);
+                UvelDataTableView table = new UvelDataTableView(_engine, ctrlName, showSearch);
+                table.OnRowSelectedHandler = GetAttribute(node, "onRowSelect", GetAttribute(node, "onSelectionChanged", ""));
+                table.OnRowActivatedHandler = GetAttribute(node, "onRowDoubleClick", GetAttribute(node, "onRowActivate", ""));
+
+                int maxRows = 5000;
+                int.TryParse(GetAttribute(node, "MaxRows", "5000"), out maxRows);
+
+                string src = ResolveValue(GetAttribute(node, "Source", GetAttribute(node, "File", GetAttribute(node, "Path", ""))));
+                mountBorder.Child = table;
+                osControl = table;
+
+                if (!string.IsNullOrWhiteSpace(src))
+                    table.LoadFromFile(src, maxRows);
+                break;
+            }
+            case "ImageGallery":
+            {
+                int thumbW = 160;
+                int.TryParse(GetAttribute(node, "ThumbSize", GetAttribute(node, "ItemSize", "160")), out thumbW);
+                bool showInspector = !GetAttribute(node, "ShowPreview", GetAttribute(node, "ShowInspector", "true")).Equals("false", StringComparison.OrdinalIgnoreCase);
+                bool permanentDelete = GetAttribute(node, "PermanentDelete", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+
+                UvelImageGalleryView gallery = new UvelImageGalleryView(_engine, ctrlName, thumbW, showInspector)
+                {
+                    UseRecycleBin = !permanentDelete,
+                    OnSelectHandler = GetAttribute(node, "onSelect", GetAttribute(node, "onSelectionChanged", "")),
+                    OnDeleteHandler = GetAttribute(node, "onDelete", GetAttribute(node, "onTrash", "")),
+                    OnOpenHandler = GetAttribute(node, "onOpen", GetAttribute(node, "onDoubleClick", ""))
+                };
+
+                bool recursive = GetAttribute(node, "Recursive", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+                string sort = GetAttribute(node, "Sort", "newest");
+                int maxCount = 5000;
+                int.TryParse(GetAttribute(node, "Limit", GetAttribute(node, "MaxItems", "5000")), out maxCount);
+                string folder = ResolveValue(GetAttribute(node, "Folder", GetAttribute(node, "Source", GetAttribute(node, "Path", ""))));
+
+                mountBorder.Child = gallery;
+                osControl = gallery;
+
+                if (!string.IsNullOrWhiteSpace(folder))
+                    gallery.LoadFolder(folder, recursive, sort, maxCount);
+                break;
+            }
+            case "FilePreview":
+            {
+                UvelFilePreviewHost preview = new UvelFilePreviewHost(_engine, ctrlName)
+                {
+                    OnLoadedHandler = GetAttribute(node, "onFileLoaded", GetAttribute(node, "onLoaded", ""))
+                };
+                string src = ResolveValue(GetAttribute(node, "Source", GetAttribute(node, "File", GetAttribute(node, "Path", ""))));
+                string autoLatestFolder = ResolveValue(GetAttribute(node, "LatestFrom", GetAttribute(node, "AutoLatest", "")));
+
+                mountBorder.Child = preview;
+                osControl = preview;
+
+                if (!string.IsNullOrWhiteSpace(autoLatestFolder))
+                {
+                    UvelSystemApi.UvelFileEntry latest = UvelSystemApi.GetLatestFile(autoLatestFolder, GetAttribute(node, "Extensions", ""), false, _engine.CurrentXmlPath);
+                    if (latest != null)
+                        preview.LoadFile(latest.FullPath);
+                }
+                else if (!string.IsNullOrWhiteSpace(src))
+                {
+                    preview.LoadFile(src);
+                }
+                break;
+            }
+        }
+
+        if (osControl != null && !string.IsNullOrEmpty(ctrlName))
+        {
+            osControl.Name = ctrlName;
+            _engine.RegisterControl(ctrlName, osControl);
+        }
+    }
 }
 
 private void RegisterNamedControlsFromContent(Window window)
@@ -260,6 +385,14 @@ private void ConvertElement(XmlNode node, StringBuilder xaml, int indent)
     string indentStr = new string(' ', indent * 4);
     string originalName = NormalizeUvelElementName(node.Name, node);
 
+    // Generative OS native controls (<WebView>, <Browser>, <DataTable>, <ImageGallery>, <FilePreview>)
+    string osTagKind = ClassifyOsHostTag(originalName);
+    if (osTagKind != null)
+    {
+        EmitOsHostPlaceholder(node, osTagKind, xaml, indentStr);
+        return;
+    }
+
     // Custom component check
     if (IsCustomComponent(originalName))
     {
@@ -327,17 +460,25 @@ private void ConvertElement(XmlNode node, StringBuilder xaml, int indent)
     string existingName = GetAttribute(node, "Name", "");
     if (string.IsNullOrEmpty(existingName)) existingName = GetAttribute(node, "x:Name", "");
 
-    string onClick = GetAttribute(node, "onClick", "");
-    string onRightClick = GetAttribute(node, "onRightClick", "");
+    bool hasAnyEvent = false;
+    if (node.Attributes != null)
+    {
+        foreach (XmlAttribute a in node.Attributes)
+        {
+            string an = a.Name.ToLowerInvariant();
+            if (an.StartsWith("on") || an == "click" || an == "mousedown" || an == "mouseup" || an == "placeholder")
+            {
+                hasAnyEvent = true;
+                break;
+            }
+        }
+    }
 
-    bool needsAutoName = string.IsNullOrEmpty(existingName) &&
-                         (!string.IsNullOrEmpty(onClick) || !string.IsNullOrEmpty(onRightClick));
-
+    bool needsAutoName = string.IsNullOrEmpty(existingName) && hasAnyEvent;
     string autoGeneratedName = "";
     if (needsAutoName)
     {
-        _autoNameIndex++;
-        autoGeneratedName = "_uvel_" + elementName.ToLower() + "_" + _autoNameIndex;
+        autoGeneratedName = StableAutoName(node, elementName.ToLowerInvariant());
     }
 
     // ══════════════════════════════════════════════════════════════
@@ -362,7 +503,7 @@ private void ConvertElement(XmlNode node, StringBuilder xaml, int indent)
             if (lowerName == "background" || lowerName == "bgcolor") hasBackground = true;
             if (lowerName == "foreground" || lowerName == "color") hasForeground = true;
 
-            string xamlAttr = ConvertAttributeToXaml(elementName, attr.Name, attr.Value);
+            string xamlAttr = ConvertAttributeToXaml(elementName, attr.Name, ResolveValue(attr.Value));
             if (!string.IsNullOrEmpty(xamlAttr)) xaml.Append(xamlAttr);
         }
     }
@@ -481,6 +622,84 @@ private bool HasGlobalUvelImport(XmlNode node)
     return false;
 }
 
+private string ClassifyOsHostTag(string name)
+{
+    if (string.IsNullOrEmpty(name)) return null;
+    switch (name)
+    {
+        case "WebView":
+        case "WebView2":
+        case "Browser":
+        case "WebBrowser":
+            return "WebView";
+        case "DataTable":
+        case "CsvTable":
+        case "JsonTable":
+        case "TableView":
+            return "DataTable";
+        case "ImageGallery":
+        case "PhotoGrid":
+        case "ImageGrid":
+        case "PhotoGallery":
+            return "ImageGallery";
+        case "FilePreview":
+        case "SmartPreview":
+        case "FileInspector":
+            return "FilePreview";
+        default:
+            return null;
+    }
+}
+
+private void EmitOsHostPlaceholder(XmlNode node, string tagKind, StringBuilder xaml, string indentStr)
+{
+    _autoNameIndex++;
+    string ctrlName = GetAttribute(node, "Name", GetAttribute(node, "x:Name", ""));
+    if (string.IsNullOrEmpty(ctrlName))
+        ctrlName = "_uvel_" + tagKind.ToLowerInvariant() + "_" + _autoNameIndex;
+
+    string mountBorderName = "_uvel_mount_" + _autoNameIndex;
+
+    _pendingOsMounts.Add(new PendingOsHostMount
+    {
+        MountBorderName = mountBorderName,
+        ControlName = ctrlName,
+        TagKind = tagKind,
+        SourceNode = node
+    });
+
+    xaml.Append(indentStr + "<Border Name=\"" + EscapeXml(mountBorderName) + "\"");
+
+    bool hasBg = false;
+    if (node.Attributes != null)
+    {
+        foreach (XmlAttribute attr in node.Attributes)
+        {
+            string ln = attr.Name.ToLowerInvariant();
+            if (ln == "name" || ln == "x:name" || ln == "id" ||
+                ln == "url" || ln == "source" || ln == "file" || ln == "path" || ln == "folder" ||
+                ln == "html" || ln == "showsearch" || ln == "searchable" || ln == "maxrows" ||
+                ln == "thumbsize" || ln == "itemsize" || ln == "showpreview" || ln == "showinspector" ||
+                ln == "permanentdelete" || ln == "recursive" || ln == "sort" || ln == "limit" ||
+                ln == "maxitems" || ln == "latestfrom" || ln == "autolatest" || ln == "extensions" ||
+                ln.StartsWith("on"))
+            {
+                continue;
+            }
+            if (ln == "background" || ln == "bgcolor") hasBg = true;
+
+            string xamlAttr = ConvertAttributeToXaml("Border", attr.Name, ResolveValue(attr.Value));
+            if (!string.IsNullOrEmpty(xamlAttr))
+                xaml.Append(xamlAttr);
+        }
+    }
+
+    if (!hasBg)
+        xaml.Append(" Background=\"Transparent\"");
+
+    xaml.AppendLine("/>");
+}
+
 private bool IsCustomComponent(string name)
 {
     switch (name)
@@ -506,11 +725,10 @@ private bool IsCustomComponent(string name)
         case "iOSLiquidCard":
             return true;
         default:
-            // COMMENT QILINDI - ComponentSystem yo'q
-            // if (_engine.Components != null)
-            // {
-            //     return _engine.Components.HasComponent(name);
-            // }
+            if (_engine.Components != null)
+            {
+                return _engine.Components.HasComponent(name);
+            }
             return false;
     }
 }
@@ -520,10 +738,10 @@ private bool IsCustomComponent(string name)
 // ═══════════════════════════════════════════════════════════
 private string ResolveValue(string value)
 {
-    // if (_engine.Components != null)
-    // {
-    //     return _engine.Components.ResolveAllReferences(value);
-    // }
+    if (_engine.Components != null && !string.IsNullOrEmpty(value))
+    {
+        return _engine.Components.ResolveAllReferences(value);
+    }
     return value;
 }
 private void ConvertCustomComponent(XmlNode node, StringBuilder xaml, int indent)
@@ -588,9 +806,33 @@ private void ConvertCustomComponent(XmlNode node, StringBuilder xaml, int indent
         case "Win11Button":
             GenerateWin11Button(xaml, p, indent);
             break;
-        
 
         default:
+            if (_engine.Components != null && _engine.Components.HasComponent(componentName))
+            {
+                string expandedXml = _engine.Components.InstantiateComponent(componentName, p);
+                if (!string.IsNullOrWhiteSpace(expandedXml))
+                {
+                    try
+                    {
+                        XmlDocument fragDoc = new XmlDocument();
+                        fragDoc.LoadXml("<Root>" + expandedXml + "</Root>");
+                        foreach (XmlNode expandedChild in fragDoc.DocumentElement.ChildNodes)
+                        {
+                            if (expandedChild.NodeType == XmlNodeType.Element)
+                            {
+                                ConvertElement(expandedChild, xaml, indent);
+                            }
+                        }
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        _engine.Log("WARN", "Component '" + componentName + "' expand error: " + ex.Message);
+                    }
+                }
+            }
+
             // Unknown component - render as error box
             xaml.AppendLine(indentStr + "<Border Background=\"#FF000030\" Padding=\"10\" CornerRadius=\"8\" Margin=\"4\">");
             xaml.AppendLine(indentStr + "    <TextBlock Text=\"Unknown: " + componentName + "\" Foreground=\"#FF6666\" FontSize=\"12\"/>");
@@ -1550,6 +1792,11 @@ private void ConvertCustomTextBox(XmlNode node, StringBuilder xaml, string inden
     string padding = GetAttribute(node, "Padding", "10,8");
     string placeholder = GetAttribute(node, "Placeholder", "");
     string name = GetAttribute(node, "Name", "");
+    if (string.IsNullOrEmpty(name)) name = GetAttribute(node, "x:Name", "");
+    if (string.IsNullOrEmpty(name))
+    {
+        name = StableAutoName(node, type.ToLowerInvariant());
+    }
     string width = GetAttribute(node, "Width", "Auto");
     string height = GetAttribute(node, "Height", "Auto");
     string margin = GetAttribute(node, "Margin", "0");
@@ -2365,12 +2612,11 @@ private void WireUpEventHandlersRecursive(XmlNode node)
         string onContextMenu = GetAttribute(child, "onContextMenu", "");
         string clickable = GetAttribute(child, "Clickable", "false");
 
-        // Auto-generated name must be deterministic and match ConvertCustomButton.
-        // Otherwise buttons rendered without Name cannot be found during event wiring.
-        if (!string.IsNullOrEmpty(onClick) && string.IsNullOrEmpty(name))
+        // Auto-generated name must be deterministic and match ConvertElement / ConvertCustomButton / ConvertCustomTextBox.
+        if (string.IsNullOrEmpty(name))
         {
-            string normalizedForName = NormalizeUvelElementName(child.Name, child).ToLower();
-            name = StableAutoName(child, normalizedForName == "button" ? "button" : normalizedForName);
+            string normalizedForName = ConvertElementName(NormalizeUvelElementName(child.Name, child)).ToLowerInvariant();
+            name = StableAutoName(child, normalizedForName == "custombutton" ? "button" : normalizedForName);
         }
 
         FrameworkElement control = null;
@@ -2514,6 +2760,75 @@ private void WireUpEventHandlersRecursive(XmlNode node)
                     _engine.ExecuteHandler(handler, control);
                 };
             }
+
+            // Enter key on TextBox / PasswordBox / any control
+            string onEnter = GetAttribute(child, "onEnter", GetAttribute(child, "onSubmit", ""));
+            if (!string.IsNullOrEmpty(onEnter))
+            {
+                string enterHandler = onEnter;
+                control.KeyDown += delegate(object s, KeyEventArgs e)
+                {
+                    if (e.Key == Key.Enter || e.Key == Key.Return)
+                    {
+                        if (control is TextBox)
+                            _engine.SetVariable("_inputText", ((TextBox)control).Text);
+                        _engine.ExecuteHandler(enterHandler, control);
+                        e.Handled = true;
+                    }
+                };
+            }
+
+            // KeyDown / KeyUp
+            string onKeyDown = GetAttribute(child, "onKeyDown", "");
+            if (!string.IsNullOrEmpty(onKeyDown))
+            {
+                string kdHandler = onKeyDown;
+                control.KeyDown += delegate(object s, KeyEventArgs e)
+                {
+                    _engine.SetVariable("_lastKey", e.Key.ToString());
+                    _engine.ExecuteHandler(kdHandler, control);
+                };
+            }
+
+            // Double click
+            string onDoubleClick = GetAttribute(child, "onDoubleClick", "");
+            if (!string.IsNullOrEmpty(onDoubleClick))
+            {
+                string dcHandler = onDoubleClick;
+                if (control is Control)
+                {
+                    ((Control)control).MouseDoubleClick += delegate
+                    {
+                        _engine.ExecuteHandler(dcHandler, control);
+                    };
+                }
+                else
+                {
+                    control.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+                    {
+                        if (e.ClickCount == 2)
+                        {
+                            _engine.ExecuteHandler(dcHandler, control);
+                            e.Handled = true;
+                        }
+                    };
+                }
+            }
+
+            // SelectionChanged (ComboBox, ListBox, Selector)
+            string onSelectionChanged = GetAttribute(child, "onSelectionChanged", GetAttribute(child, "onSelect", ""));
+            if (!string.IsNullOrEmpty(onSelectionChanged) && control is System.Windows.Controls.Primitives.Selector)
+            {
+                string selHandler = onSelectionChanged;
+                System.Windows.Controls.Primitives.Selector selector = (System.Windows.Controls.Primitives.Selector)control;
+                selector.SelectionChanged += delegate
+                {
+                    _engine.SetVariable("_selectedIndex", selector.SelectedIndex);
+                    if (selector.SelectedItem != null)
+                        _engine.SetVariable("_selectedValue", selector.SelectedItem.ToString());
+                    _engine.ExecuteHandler(selHandler, control);
+                };
+            }
         }
 
         WireUpEventHandlersRecursive(child);
@@ -2523,10 +2838,6 @@ private void WireUpEventHandlersRecursive(XmlNode node)
 // YANGI helper metod
 private FrameworkElement FindControlByAttributes(XmlNode node)
 {
-    // Bu metod Visual Tree ni scan qilib attributlarga mos control topadi
-    // Hozircha null qaytaramiz, chunki XAML load bo'lganda name o'rnatilishi kerak
-    // Yaxshiroq yechim: ConvertElement da auto-name qo'shish
-
     return null;
 }
 
@@ -2542,6 +2853,9 @@ private bool IsLogicNode(string name)
 
             window.PreviewKeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e)
             {
+                Key actualKey = (e.Key == Key.System) ? e.SystemKey : e.Key;
+                bool typingInInput = Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is PasswordBox || Keyboard.FocusedElement is RichTextBox;
+
                 foreach (XmlNode child in shortcutsNode.ChildNodes)
                 {
                     if (child.NodeType != XmlNodeType.Element) continue;
@@ -2549,22 +2863,94 @@ private bool IsLogicNode(string name)
                     if (child.Name == "KeyBinding")
                     {
                         string keyStr = GetAttribute(child, "Key", "");
-                        string handler = GetAttribute(child, "Handler", "");
-                        
-                        try
+                        string modStr = GetAttribute(child, "Modifiers", GetAttribute(child, "Modifier", ""));
+                        string handler = GetAttribute(child, "Handler", GetAttribute(child, "Action", ""));
+                        bool allowInTextBox = GetAttribute(child, "AllowInInput", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+
+                        if (string.IsNullOrEmpty(keyStr) || string.IsNullOrEmpty(handler))
+                            continue;
+
+                        // Parse combined form like "Ctrl+R" or "Alt+Left"
+                        if (keyStr.Contains("+") && string.IsNullOrEmpty(modStr))
                         {
-                            System.Windows.Input.Key key = (System.Windows.Input.Key)Enum.Parse(typeof(System.Windows.Input.Key), keyStr);
-                            
-                            if (e.Key == key)
-                            {
-                                _engine.ExecuteHandler(handler, s);
-                                e.Handled = true;
-                            }
+                            int lastPlus = keyStr.LastIndexOf('+');
+                            modStr = keyStr.Substring(0, lastPlus);
+                            keyStr = keyStr.Substring(lastPlus + 1);
                         }
-                        catch { }
+
+                        ModifierKeys requiredMods = ParseModifierKeys(modStr);
+                        if (Keyboard.Modifiers != requiredMods)
+                            continue;
+
+                        // Plain single-key shortcuts (like Space / Delete / Backspace) shouldn't hijack active TextBox typing unless AllowInInput="true"
+                        if (typingInInput && requiredMods == ModifierKeys.None && !allowInTextBox &&
+                            actualKey != Key.Escape && (actualKey < Key.F1 || actualKey > Key.F12))
+                        {
+                            continue;
+                        }
+
+                        Key targetKey;
+                        if (TryParseShortcutKey(keyStr, out targetKey) && actualKey == targetKey)
+                        {
+                            _engine.ExecuteHandler(handler, s);
+                            e.Handled = true;
+                            break;
+                        }
                     }
                 }
             };
+        }
+
+        private static ModifierKeys ParseModifierKeys(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return ModifierKeys.None;
+            ModifierKeys mods = ModifierKeys.None;
+            string[] parts = raw.Split(new char[] { '+', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string part in parts)
+            {
+                switch (part.Trim().ToLowerInvariant())
+                {
+                    case "ctrl":
+                    case "control":
+                        mods |= ModifierKeys.Control;
+                        break;
+                    case "alt":
+                        mods |= ModifierKeys.Alt;
+                        break;
+                    case "shift":
+                        mods |= ModifierKeys.Shift;
+                        break;
+                    case "win":
+                    case "windows":
+                    case "meta":
+                        mods |= ModifierKeys.Windows;
+                        break;
+                }
+            }
+            return mods;
+        }
+
+        private static bool TryParseShortcutKey(string raw, out Key key)
+        {
+            key = Key.None;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            string k = raw.Trim();
+            switch (k.ToLowerInvariant())
+            {
+                case "del": key = Key.Delete; return true;
+                case "esc": key = Key.Escape; return true;
+                case "enter": key = Key.Return; return true;
+                case "spacebar": key = Key.Space; return true;
+                case "plus":
+                case "=": key = Key.OemPlus; return true;
+                case "minus":
+                case "-": key = Key.OemMinus; return true;
+            }
+            if (k.Length == 1 && char.IsDigit(k[0]))
+            {
+                k = "D" + k;
+            }
+            return Enum.TryParse(k, true, out key);
         }
     }
     

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<App Title="3-Second Photo Culler — Tezkor Rasmlar Saralagich"
+     Width="1320" Height="820"
+     Background="#0A0D12"
+     CenterScreen="true">
+
+  <Shortcuts>
+    <KeyBinding Key="Ctrl+O" Handler="ChoosePhotoFolder" />
+    <KeyBinding Key="F5" Handler="ReloadCurrentFolder" />
+  </Shortcuts>
+
+  <Bindings>
+    <Bind Variable="PhotoGrid_folder" Control="CurrentFolderLabel" Property="Text" />
+    <Bind Variable="PhotoGrid_selectedName" Control="ActivePhotoLabel" Property="Text" />
+  </Bindings>
+
+  <Logic>
+    <Var Name="photoFolder" Value="$Pictures" />
+
+    <Handler Name="ChoosePhotoFolder">
+      <PickFolder Title="500+ rasmli papkani tanlang" Initial="{photoFolder}" Result="photoFolder" onPicked="ReloadCurrentFolder" />
+    </Handler>
+
+    <Handler Name="LoadDownloadsImages">
+      <SetVar Name="photoFolder" Value="$Downloads" />
+      <LoadGallery Control="PhotoGrid" Folder="$Downloads" Sort="newest" Limit="5000" />
+    </Handler>
+
+    <Handler Name="LoadPicturesImages">
+      <SetVar Name="photoFolder" Value="$Pictures" />
+      <LoadGallery Control="PhotoGrid" Folder="$Pictures" Sort="newest" Limit="5000" />
+    </Handler>
+
+    <Handler Name="ReloadCurrentFolder">
+      <LoadGallery Control="PhotoGrid" Folder="{photoFolder}" Sort="newest" Limit="5000" />
+    </Handler>
+
+    <Handler Name="DeleteCurrent">
+      <GalleryDelete Control="PhotoGrid" />
+    </Handler>
+
+    <Handler Name="DeleteMarkedBatch">
+      <GalleryDeleteMarked Control="PhotoGrid" />
+    </Handler>
+  </Logic>
+
+  <UI>
+    <Grid Background="#0A0D12">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="62" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <!-- Action Header -->
+      <Border Grid.Row="0" Background="#111621" BorderBrush="#1E293B" BorderThickness="0,0,0,1" Padding="18,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Width="34" Height="34" CornerRadius="9" Background="#8B5CF6" Margin="0,0,12,0">
+              <TextBlock Text="⚡" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="3-Second Photo Culler (500–5,000+ Unlocked Images)" FontSize="15" FontWeight="SemiBold" Foreground="#F8FAFC" />
+              <TextBlock Name="CurrentFolderLabel" Text="$Pictures — ←/→ tanlash, Delete savatga o'chirish, Space belgilash" FontSize="11.5" Foreground="#94A3B8" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="Pictures" Background="#1E293B" HoverColor="#334155" BorderBrush="#334155" CornerRadius="8" Padding="12,7" Margin="0,0,6,0" FontSize="12" onClick="LoadPicturesImages" />
+            <Button Content="Downloads" Background="#1E293B" HoverColor="#334155" BorderBrush="#334155" CornerRadius="8" Padding="12,7" Margin="0,0,6,0" FontSize="12" onClick="LoadDownloadsImages" />
+            <Button Content="📁 Papka tanlash (Ctrl+O)" Background="#2563EB" HoverColor="#1D4ED8" BorderBrush="#2563EB" CornerRadius="8" Padding="14,7" Margin="0,0,10,0" FontSize="12.5" FontWeight="SemiBold" onClick="ChoosePhotoFolder" />
+            <Button Content="🗑 Tanlanganni o'chirish (Del)" Background="#4C1D24" HoverColor="#6D232E" BorderBrush="#7F1D1D" Foreground="#FCA5A5" CornerRadius="8" Padding="13,7" Margin="0,0,6,0" FontSize="12" onClick="DeleteCurrent" />
+            <Button Content="Belgilanganlarni tozalash" Background="#7F1D1D" HoverColor="#991B1B" BorderBrush="#991B1B" Foreground="#FFFFFF" CornerRadius="8" Padding="13,7" FontSize="12" FontWeight="SemiBold" onClick="DeleteMarkedBatch" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Virtualized Unlocked Photo Grid + Split High-Res Inspector -->
+      <ImageGallery Grid.Row="1"
+                    Name="PhotoGrid"
+                    Folder="$Pictures"
+                    ThumbSize="164"
+                    ShowPreview="true"
+                    Sort="newest"
+                    Limit="5000" />
+    </Grid>
+  </UI>
+</App>

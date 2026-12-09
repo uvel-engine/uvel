@@ -6,6 +6,11 @@ using System.Reflection;
 using System.Text;
 using System.Xml;
 using Microsoft.CSharp;
+#if NET8_0_OR_GREATER || UVEL_MODERN
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
+#endif
 
 namespace Uvel.WPF
 {
@@ -266,10 +271,88 @@ namespace Uvel.WPF
         }
 
         /// <summary>
+        /// Compiles arbitrary C# source code into an in-memory Assembly.
+        /// Uses Roslyn on .NET 8+ and CSharpCodeProvider on .NET Framework 4.x.
+        /// </summary>
+        public Assembly CompileRawCSharp(string id, string code, string additionalRefs)
+        {
+            return CompileCodeToAssembly(id, code, additionalRefs);
+        }
+
+        /// <summary>
         /// The Core Compiler Engine. Loads required Native .NET DLLs.
         /// </summary>
         private Assembly CompileCodeToAssembly(string id, string code, string additionalRefs)
         {
+#if NET8_0_OR_GREATER || UVEL_MODERN
+            try
+            {
+                SyntaxTree tree = CSharpSyntaxTree.ParseText(code);
+                List<MetadataReference> references = new List<MetadataReference>();
+                HashSet<string> addedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
+                foreach (Assembly asm in loaded)
+                {
+                    if (asm.IsDynamic) continue;
+                    try
+                    {
+                        string loc = asm.Location;
+                        if (!string.IsNullOrEmpty(loc) && File.Exists(loc) && addedPaths.Add(loc))
+                        {
+                            references.Add(MetadataReference.CreateFromFile(loc));
+                        }
+                    }
+                    catch { }
+                }
+
+                if (!string.IsNullOrEmpty(additionalRefs))
+                {
+                    string[] refArray = additionalRefs.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (string r in refArray)
+                    {
+                        string trimmed = r.Trim();
+                        if (File.Exists(trimmed) && addedPaths.Add(trimmed))
+                        {
+                            references.Add(MetadataReference.CreateFromFile(trimmed));
+                        }
+                    }
+                }
+
+                CSharpCompilation compilation = CSharpCompilation.Create(
+                    "UvelDynamic_" + SanitizeId(id) + "_" + Guid.NewGuid().ToString("N").Substring(0, 6),
+                    new SyntaxTree[] { tree },
+                    references,
+                    new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    EmitResult emit = compilation.Emit(ms);
+                    if (!emit.Success)
+                    {
+                        StringBuilder roslynErrors = new StringBuilder();
+                        roslynErrors.AppendLine(string.Format("COMPILATION FAILED for '{0}':", id));
+                        foreach (Diagnostic diag in emit.Diagnostics)
+                        {
+                            if (diag.Severity == DiagnosticSeverity.Error)
+                            {
+                                LinePosition pos = diag.Location.GetLineSpan().StartLinePosition;
+                                roslynErrors.AppendLine(string.Format("  -> [Line {0}]: {1}", pos.Line + 1, diag.GetMessage()));
+                            }
+                        }
+                        PrintLog("ERROR", roslynErrors.ToString());
+                        return null;
+                    }
+                    ms.Seek(0, SeekOrigin.Begin);
+                    return Assembly.Load(ms.ToArray());
+                }
+            }
+            catch (Exception ex)
+            {
+                PrintLog("ERROR", string.Format("Roslyn compile failure for '{0}': {1}", id, ex.Message));
+                return null;
+            }
+#else
             CSharpCodeProvider provider = new CSharpCodeProvider();
             CompilerParameters parameters = new CompilerParameters();
             parameters.GenerateInMemory = true;
@@ -350,6 +433,7 @@ namespace Uvel.WPF
             }
 
             return results.CompiledAssembly;
+#endif
         }
 
         /// <summary>
