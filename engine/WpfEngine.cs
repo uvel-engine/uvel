@@ -13,6 +13,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Xml;
 using System.Diagnostics;
@@ -92,11 +93,11 @@ private bool _pluginsInitialized;
         {
             get { return _windows; }
         }
-        // Boshqa public propertylar bilan birga:
-//         public ComponentSystem Components
-// {
-//     get { return _compSystem; }
-// }
+
+        public ComponentSystem Components
+        {
+            get { return _compSystem; }
+        }
         public Dictionary<string, FrameworkElement> Controls
         {
             get { lock (_controlLock) { return new Dictionary<string, FrameworkElement>(_controls); } }
@@ -149,7 +150,7 @@ private bool _pluginsInitialized;
 private XmlParser _xmlParser;
 private WpfUI _wpfUI;
 private LogicRunner _logicRunner;
-// private ComponentSystem _compSystem;  // COMMENT QILINDI
+private ComponentSystem _compSystem;
 private XamlRenderer _xamlRenderer;
 private FileSystemWatcher _fileWatcher;
 private XmlDocument _appDoc;
@@ -236,10 +237,8 @@ private bool _ipcRunning;
     _wpfUI = new WpfUI(this);
     _logicRunner = new LogicRunner(this);
     _xamlRenderer = new XamlRenderer(this);
-    
-    // COMMENT QILINDI:
-    // _compSystem = new ComponentSystem(this);
-    // _compSystem.RegisterBuiltinComponents();
+    _compSystem = new ComponentSystem(this);
+    _compSystem.RegisterBuiltinComponents();
     
     // OS detection
     SystemInfo = new OSInfo();
@@ -309,6 +308,11 @@ private bool _ipcRunning;
         _state["_externalPluginCount"] = 0;
         _state["_manualCCount"] = 0;
         _state["_startTime"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+        _state["_downloadsDir"] = UvelSystemApi.GetDownloadsPath();
+        _state["_desktopDir"] = UvelSystemApi.GetSpecialFolder("Desktop");
+        _state["_documentsDir"] = UvelSystemApi.GetSpecialFolder("Documents");
+        _state["_picturesDir"] = UvelSystemApi.GetSpecialFolder("Pictures");
+        _state["_homeDir"] = UvelSystemApi.GetSpecialFolder("Home");
             }
         }
 
@@ -333,6 +337,7 @@ private bool _ipcRunning;
     _uvelBuiltinPlugins["CryptoPlugin"] = typeof(UvelCryptoPlugin);
     _uvelBuiltinPlugins["ClipboardPlugin"] = typeof(UvelClipboardPlugin);
     _uvelBuiltinPlugins["DialogPlugin"] = typeof(UvelDialogPlugin);
+    _uvelBuiltinPlugins["SystemPlugin"] = typeof(UvelSystemPlugin);
 
     foreach (string name in _uvelBuiltinPlugins.Keys)
     {
@@ -583,62 +588,11 @@ public void CompileManualCCode(string moduleId, string code)
 
     Log("PLUGIN", "Compiling plugin: " + fileName);
 
-    CSharpCodeProvider provider = new CSharpCodeProvider();
-    CompilerParameters parameters = new CompilerParameters();
-    parameters.GenerateInMemory = true;
-    parameters.GenerateExecutable = false;
-    parameters.TreatWarningsAsErrors = false;
-
-    // Add standard references
-    parameters.ReferencedAssemblies.Add("System.dll");
-    parameters.ReferencedAssemblies.Add("System.Core.dll");
-    parameters.ReferencedAssemblies.Add("System.Xml.dll");
-    parameters.ReferencedAssemblies.Add("Microsoft.CSharp.dll");
-
-    // Add WPF references (using RuntimeEnvironment to find real path)
-    string runtimeDir = RuntimeEnvironment.GetRuntimeDirectory();
-    string wpfPath = Path.Combine(runtimeDir, "WPF");
-
-    // Try multiple paths for WPF DLLs
-    string[] wpfDlls = { "WindowsBase.dll", "PresentationCore.dll", "PresentationFramework.dll" };
-    
-    foreach (string dll in wpfDlls)
+    Assembly assembly = _csharpCompiler.CompileRawCSharp(fileName, code, "");
+    if (assembly == null)
     {
-        string p1 = Path.Combine(wpfPath, dll);
-        string p2 = Path.Combine(runtimeDir, dll);
-        
-        if (File.Exists(p1)) parameters.ReferencedAssemblies.Add(p1);
-        else if (File.Exists(p2)) parameters.ReferencedAssemblies.Add(p2);
+        throw new Exception("Plugin compilation failed [" + fileName + "]");
     }
-
-    string xamlPath = Path.Combine(runtimeDir, "System.Xaml.dll");
-    if (File.Exists(xamlPath)) parameters.ReferencedAssemblies.Add(xamlPath);
-
-    // CRITICAL FIX: Reference the running assembly (Uvel.exe itself)
-    // This allows plugins to use "using Uvel.WPF;"
-    string selfPath = Assembly.GetExecutingAssembly().Location;
-    if (!string.IsNullOrEmpty(selfPath) && File.Exists(selfPath))
-    {
-        parameters.ReferencedAssemblies.Add(selfPath);
-    }
-
-    CompilerResults results = provider.CompileAssemblyFromSource(parameters, code);
-
-    if (results.Errors.HasErrors)
-    {
-        StringBuilder errors = new StringBuilder();
-        errors.AppendLine("Plugin compilation errors [" + fileName + "]:");
-        foreach (CompilerError error in results.Errors)
-        {
-            if (!error.IsWarning)
-            {
-                errors.AppendLine("  Line " + error.Line + ": " + error.ErrorText);
-            }
-        }
-        throw new Exception(errors.ToString());
-    }
-
-    Assembly assembly = results.CompiledAssembly;
     RegisterPluginsFromAssembly(assembly, fileName);
 }
 
@@ -1801,15 +1755,13 @@ public void CompileManualCCode(string moduleId, string code)
             {
                 StartIPC();
             }
-            // Run() metodida, "// Parse Styles" dan OLDIN qo'shing:
-
-// Parse Components section
-// XmlNode componentsNode = root.SelectSingleNode("Components");
-// if (componentsNode != null)
-// {
-//     _compSystem.ParseComponentsSection(componentsNode);
-//     Log("DEBUG", "Components section parsed");
-// }
+            // Parse Components section (Colors, Resources, Styles, Custom Templates)
+            XmlNode componentsNode = root.SelectSingleNode("Components");
+            if (componentsNode != null && _compSystem != null)
+            {
+                _compSystem.ParseComponentsSection(componentsNode);
+                Log("DEBUG", "Components section parsed");
+            }
             // Parse Styles
             XmlNode stylesNode = root.SelectSingleNode("Styles");
             if (stylesNode != null)
@@ -1973,6 +1925,144 @@ public void CompileManualCCode(string moduleId, string code)
             }
 
             // Cleanup
+            Shutdown();
+        }
+
+        /// <summary>
+        /// Spawns a non-blocking Ephemeral Window inside a pre-warmed UvelDaemonHost WPF Application.
+        /// Enables Personal Ephemeral Software to appear natively in ~15-40ms.
+        /// </summary>
+        public Window SpawnEphemeralWindow(string source, bool isContent)
+        {
+            _appDoc = new XmlDocument();
+            if (isContent)
+            {
+                _appDoc.LoadXml(source);
+                CurrentXmlPath = null;
+                lock (_stateLock) { _state["XmlPath"] = ""; }
+            }
+            else
+            {
+                CurrentXmlPath = Path.GetFullPath(source);
+                lock (_stateLock) { _state["XmlPath"] = CurrentXmlPath; }
+                _appDoc.Load(CurrentXmlPath);
+            }
+
+            ResolveImports();
+            XmlNode root = _appDoc.DocumentElement;
+            if (root == null) throw new Exception("XML root element not found");
+
+            ParseAppMetadata(root);
+            LoadPlugins();
+
+            XmlNode componentsNode = root.SelectSingleNode("Components");
+            if (componentsNode != null && _compSystem != null)
+                _compSystem.ParseComponentsSection(componentsNode);
+
+            XmlNode stylesNode = root.SelectSingleNode("Styles");
+            if (stylesNode != null)
+                _wpfUI.ParseStyles(stylesNode);
+
+            XmlNode logicNode = root.SelectSingleNode("Logic");
+            if (logicNode != null)
+                ParseLogic(logicNode);
+
+            XmlNode bindingsNode = root.SelectSingleNode("Bindings");
+            if (bindingsNode != null)
+                ParseBindings(bindingsNode);
+
+            XmlNode uiNode = root.SelectSingleNode("UI");
+            if (uiNode == null) throw new Exception("XML <UI> section not found");
+
+            _mainWindow = _wpfUI.CreateWindow(root, uiNode);
+            if (_mainWindow == null) throw new Exception("Failed to construct Window");
+
+            string windowName = _xmlParser.GetAttribute(root, "Name", "EphemeralWindow");
+            _windows[windowName] = _mainWindow;
+
+            _mainWindow.Loaded += delegate
+            {
+                try
+                {
+                    RegisterControlsFromContent(_mainWindow);
+                    _wpfUI.WireUpEventHandlers(_mainWindow, uiNode);
+                    ProcessAllBindings();
+
+                    string onLoadHandler = _xmlParser.GetAttribute(root, "OnLoad", "");
+                    if (!string.IsNullOrEmpty(onLoadHandler))
+                        ExecuteHandler(onLoadHandler, _mainWindow);
+                }
+                catch (Exception ex)
+                {
+                    Log("WARN", "Ephemeral Loaded error: " + ex.Message);
+                }
+            };
+
+            XmlNode shortcutsNode = root.SelectSingleNode("Shortcuts");
+            if (shortcutsNode != null)
+                _wpfUI.WireUpShortcuts(_mainWindow, shortcutsNode);
+
+            ApplyWindowEffects(root, _mainWindow);
+
+            if (IsDevMode && !string.IsNullOrEmpty(CurrentXmlPath))
+                SetupAutoRefresh(CurrentXmlPath);
+
+            return _mainWindow;
+        }
+
+        /// <summary>
+        /// Live-updates an already open window directly from an in-memory XML string.
+        /// </summary>
+        public void ReloadFromXmlString(string xmlContent)
+        {
+            if (string.IsNullOrWhiteSpace(xmlContent) || _mainWindow == null) return;
+
+            lock (_controlLock) { _controls.Clear(); }
+            lock (_handlerLock) { _eventHandlers.Clear(); }
+
+            _appDoc = new XmlDocument();
+            _appDoc.LoadXml(xmlContent);
+            ResolveImports();
+
+            XmlNode root = _appDoc.DocumentElement;
+            if (root == null) return;
+
+            XmlNode componentsNode = root.SelectSingleNode("Components");
+            if (componentsNode != null && _compSystem != null)
+                _compSystem.ParseComponentsSection(componentsNode);
+
+            XmlNode logicNode = root.SelectSingleNode("Logic");
+            if (logicNode != null)
+                ParseLogic(logicNode);
+
+            XmlNode stylesNode = root.SelectSingleNode("Styles");
+            if (stylesNode != null)
+                _wpfUI.ParseStyles(stylesNode);
+
+            XmlNode bindingsNode = root.SelectSingleNode("Bindings");
+            if (bindingsNode != null)
+                ParseBindings(bindingsNode);
+
+            XmlNode uiNode = root.SelectSingleNode("UI");
+            if (uiNode != null)
+            {
+                Window newWindow = _wpfUI.CreateWindow(root, uiNode);
+                if (newWindow != null && newWindow.Content != null)
+                {
+                    object content = newWindow.Content;
+                    newWindow.Content = null;
+                    _mainWindow.Content = content;
+                    _mainWindow.Title = newWindow.Title;
+
+                    RegisterControlsFromContent(_mainWindow);
+                    _wpfUI.WireUpEventHandlers(_mainWindow, uiNode);
+                    ProcessAllBindings();
+                }
+            }
+        }
+
+        public void DisposeEphemeral()
+        {
             Shutdown();
         }
 
@@ -3029,6 +3119,57 @@ public CSharpCompiler GetCompiler()
         // Direct known properties first (faster and more reliable)
         switch (property)
         {
+            case "Url":
+            case "Source":
+            case "File":
+            case "Path":
+            case "Folder":
+                if (control is UvelWebViewHost)
+                {
+                    ((UvelWebViewHost)control).Navigate(strValue);
+                    return;
+                }
+                if (control is UvelFilePreviewHost)
+                {
+                    ((UvelFilePreviewHost)control).LoadFile(strValue);
+                    return;
+                }
+                if (control is UvelDataTableView)
+                {
+                    if (File.Exists(UvelSystemApi.ExpandPath(strValue, CurrentXmlPath)))
+                        ((UvelDataTableView)control).LoadFromFile(UvelSystemApi.ExpandPath(strValue, CurrentXmlPath));
+                    else
+                        ((UvelDataTableView)control).LoadFromRawData(strValue);
+                    return;
+                }
+                if (control is UvelImageGalleryView)
+                {
+                    ((UvelImageGalleryView)control).LoadFolder(strValue);
+                    return;
+                }
+                if (control is System.Windows.Controls.Image)
+                {
+                    ((System.Windows.Controls.Image)control).Source = LoadUnlockedBitmapImage(strValue);
+                    return;
+                }
+                break;
+
+            case "Html":
+                if (control is UvelWebViewHost)
+                {
+                    ((UvelWebViewHost)control).LoadHtml(strValue);
+                    return;
+                }
+                break;
+
+            case "Filter":
+                if (control is UvelDataTableView)
+                {
+                    ((UvelDataTableView)control).ApplyFilter(strValue);
+                    return;
+                }
+                break;
+
             case "Text":
                 if (control is TextBlock)
                 {
@@ -3243,6 +3384,11 @@ public CSharpCompiler GetCompiler()
                 return (VerticalAlignment)Enum.Parse(typeof(VerticalAlignment), strValue, true);
             }
 
+            if (targetType == typeof(ImageSource) || targetType == typeof(BitmapImage))
+            {
+                return LoadUnlockedBitmapImage(strValue);
+            }
+
             // Standard conversions
             try
             {
@@ -3251,6 +3397,43 @@ public CSharpCompiler GetCompiler()
             catch
             {
                 return value;
+            }
+        }
+
+        public BitmapImage LoadUnlockedBitmapImage(string pathOrUri)
+        {
+            if (string.IsNullOrWhiteSpace(pathOrUri)) return null;
+            try
+            {
+                if (pathOrUri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                    pathOrUri.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    BitmapImage netBmp = new BitmapImage();
+                    netBmp.BeginInit();
+                    netBmp.UriSource = new Uri(pathOrUri, UriKind.Absolute);
+                    netBmp.CacheOption = BitmapCacheOption.OnLoad;
+                    netBmp.EndInit();
+                    return netBmp;
+                }
+
+                string localPath = UvelSystemApi.ExpandPath(pathOrUri, CurrentXmlPath);
+                if (!File.Exists(localPath)) return null;
+
+                byte[] bytes = File.ReadAllBytes(localPath);
+                using (MemoryStream ms = new MemoryStream(bytes))
+                {
+                    BitmapImage bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.StreamSource = ms;
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    return bmp;
+                }
+            }
+            catch
+            {
+                return null;
             }
         }
 
@@ -3286,17 +3469,47 @@ public CSharpCompiler GetCompiler()
 
         public void ExecuteHandler(string handlerName, object sender)
         {
+            if (string.IsNullOrWhiteSpace(handlerName)) return;
+
+            // Support parameterized handler invocation: HandlerName('arg1', 'arg2') or HandlerName(arg1, arg2)
+            string actualHandlerName = handlerName.Trim();
+            int parenStart = actualHandlerName.IndexOf('(');
+            if (parenStart > 0 && actualHandlerName.EndsWith(")"))
+            {
+                string rawArgs = actualHandlerName.Substring(parenStart + 1, actualHandlerName.Length - parenStart - 2);
+                actualHandlerName = actualHandlerName.Substring(0, parenStart).Trim();
+
+                List<string> parsedArgs = ParseCallArguments(rawArgs);
+                SetVariable("_argCount", parsedArgs.Count);
+                for (int i = 0; i < parsedArgs.Count; i++)
+                {
+                    string resolvedArg = _logicRunner != null ? _logicRunner.ResolveTemplate(parsedArgs[i]) : parsedArgs[i];
+                    SetVariable("arg" + i, resolvedArg);
+                    SetVariable("_arg" + i, resolvedArg);
+                    if (i == 0) SetVariable("arg", resolvedArg);
+                }
+            }
+
+            if (sender is FrameworkElement)
+            {
+                FrameworkElement fe = (FrameworkElement)sender;
+                if (!string.IsNullOrEmpty(fe.Name))
+                    SetVariable("_senderName", fe.Name);
+                if (fe.Tag != null)
+                    SetVariable("_senderTag", fe.Tag.ToString());
+            }
+
             if (_debugSwitches.ContainsKey("LogEvents") && _debugSwitches["LogEvents"])
             {
-                Log("HANDLER", "Executing: " + handlerName);
+                Log("HANDLER", "Executing: " + actualHandlerName);
             }
 
             XmlNode handler = null;
             lock (_handlerLock)
             {
-                if (_eventHandlers.ContainsKey(handlerName))
+                if (_eventHandlers.ContainsKey(actualHandlerName))
                 {
-                    handler = _eventHandlers[handlerName];
+                    handler = _eventHandlers[actualHandlerName];
                 }
             }
 
@@ -3313,15 +3526,46 @@ public CSharpCompiler GetCompiler()
                 if (sw != null)
                 {
                     sw.Stop();
-                    Log("PERF", handlerName + " executed in " + sw.ElapsedMilliseconds + "ms");
+                    Log("PERF", actualHandlerName + " executed in " + sw.ElapsedMilliseconds + "ms");
                 }
 
-                NotifyPlugins("handlerExecuted", handlerName);
+                NotifyPlugins("handlerExecuted", actualHandlerName);
             }
             else
             {
-                Log("WARN", "Handler not found: " + handlerName);
+                Log("WARN", "Handler not found: " + actualHandlerName);
             }
+        }
+
+        private static List<string> ParseCallArguments(string raw)
+        {
+            List<string> args = new List<string>();
+            if (string.IsNullOrWhiteSpace(raw)) return args;
+
+            StringBuilder cur = new StringBuilder();
+            char quote = '\0';
+
+            for (int i = 0; i < raw.Length; i++)
+            {
+                char c = raw[i];
+                if (quote != '\0')
+                {
+                    if (c == quote) quote = '\0';
+                    else cur.Append(c);
+                }
+                else
+                {
+                    if (c == '\'' || c == '"') quote = c;
+                    else if (c == ',')
+                    {
+                        args.Add(cur.ToString().Trim());
+                        cur.Length = 0;
+                    }
+                    else cur.Append(c);
+                }
+            }
+            args.Add(cur.ToString().Trim());
+            return args;
         }
 
         #endregion

@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<App Title="Downloads Smart Inspector — Uvel Generative OS"
+     Width="1180" Height="760"
+     Background="#0B0F17"
+     CenterScreen="true"
+     OnLoad="InitApp">
+
+  <Components>
+    <Colors>
+      <Color Name="BgMain" Value="#0B0F17" />
+      <Color Name="BgSurface" Value="#111827" />
+      <Color Name="BgCard" Value="#161E2E" />
+      <Color Name="BorderSubtle" Value="#243047" />
+      <Color Name="Accent" Value="#38BDF8" />
+      <Color Name="TextMain" Value="#F1F5F9" />
+      <Color Name="TextMuted" Value="#94A3B8" />
+    </Colors>
+  </Components>
+
+  <Shortcuts>
+    <KeyBinding Key="F5" Handler="RefreshLatest" />
+    <KeyBinding Key="Ctrl+O" Handler="PickAnyFile" />
+    <KeyBinding Key="Ctrl+E" Handler="RevealCurrent" />
+  </Shortcuts>
+
+  <Bindings>
+    <Bind Variable="latest_name" Control="FileNameLabel" Property="Text" />
+    <Bind Variable="latest_kind" Control="FileKindBadge" Property="Text" />
+    <Bind Variable="latest_size" Control="FileSizeLabel" Property="Text" />
+    <Bind Variable="latest_modified" Control="FileDateLabel" Property="Text" />
+    <Bind Variable="latest_path" Control="FilePathLabel" Property="Text" />
+  </Bindings>
+
+  <Logic>
+    <Var Name="currentFolder" Value="$Downloads" />
+
+    <Handler Name="InitApp">
+      <InspectLatest Folder="{currentFolder}" Prefix="latest" PreviewControl="MainPreview" />
+      <ScanFiles Folder="{currentFolder}" Sort="newest" Limit="60" Result="recentDownloads" Control="RecentList" />
+    </Handler>
+
+    <Handler Name="RefreshLatest">
+      <InspectLatest Folder="{currentFolder}" Prefix="latest" PreviewControl="MainPreview" />
+      <ScanFiles Folder="{currentFolder}" Sort="newest" Limit="60" Result="recentDownloads" Control="RecentList" />
+    </Handler>
+
+    <Handler Name="OnRecentSelect">
+      <If Condition="{RecentList.SelectedItem} != ''">
+        <LoadPreview Control="MainPreview" File="{MainPreview_path}" />
+      </If>
+    </Handler>
+
+    <Handler Name="ChangeFolder">
+      <PickFolder Title="Kuzatish uchun papkani tanlang" Initial="{currentFolder}" Result="currentFolder" onPicked="RefreshLatest" />
+    </Handler>
+
+    <Handler Name="PickAnyFile">
+      <PickFile Title="Ko'rish uchun faylni tanlang" Initial="{currentFolder}" Result="latest_path" onPicked="LoadPickedFile" />
+    </Handler>
+
+    <Handler Name="LoadPickedFile">
+      <InspectFile Path="{latest_path}" Prefix="latest" />
+      <LoadPreview Control="MainPreview" File="{latest_path}" />
+    </Handler>
+
+    <Handler Name="RevealCurrent">
+      <RevealFile Path="{latest_path}" />
+    </Handler>
+
+    <Handler Name="OpenExternal">
+      <OpenPath Path="{latest_path}" />
+    </Handler>
+
+    <Handler Name="MoveToTrash">
+      <TrashFile Path="{latest_path}" />
+      <InspectLatest Folder="{currentFolder}" Prefix="latest" PreviewControl="MainPreview" />
+    </Handler>
+  </Logic>
+
+  <UI>
+    <Grid Background="{Color.BgMain}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="66" />
+        <RowDefinition Height="52" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <!-- Top Header Bar -->
+      <Border Grid.Row="0" Background="{Color.BgSurface}" BorderBrush="{Color.BorderSubtle}" BorderThickness="0,0,0,1" Padding="20,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Width="34" Height="34" CornerRadius="9" Background="#0EA5E9" Margin="0,0,12,0">
+              <TextBlock Text="↓" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="Downloads Smart Inspector" FontSize="16" FontWeight="SemiBold" Foreground="{Color.TextMain}" />
+              <TextBlock Name="FilePathLabel" Text="Eng oxirgi yuklangan faylni avtomatik jadval yoki preview ko'rinishida ochadi" FontSize="11.5" Foreground="{Color.TextMuted}" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="⟳ Yangilash (F5)" Background="#1E293B" HoverColor="#334155" BorderBrush="#334155" CornerRadius="8" Padding="12,7" Margin="0,0,8,0" FontSize="12.5" onClick="RefreshLatest" />
+            <Button Content="📁 Boshqa papka" Background="#1E293B" HoverColor="#334155" BorderBrush="#334155" CornerRadius="8" Padding="12,7" Margin="0,0,8,0" FontSize="12.5" onClick="ChangeFolder" />
+            <Button Content="Fayl tanlash..." Background="#0284C7" HoverColor="#0369A1" BorderBrush="#0284C7" CornerRadius="8" Padding="14,7" FontSize="12.5" FontWeight="SemiBold" onClick="PickAnyFile" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- File Metadata Strip -->
+      <Border Grid.Row="1" Background="#0E1525" BorderBrush="{Color.BorderSubtle}" BorderThickness="0,0,0,1" Padding="20,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Name="FileNameLabel" Text="Scanning $Downloads..." FontSize="14" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <Border Background="#1E3A5F" CornerRadius="6" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
+              <TextBlock Name="FileKindBadge" Text="auto" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" />
+            </Border>
+            <TextBlock Name="FileSizeLabel" Text="" FontSize="12" Foreground="{Color.TextMuted}" VerticalAlignment="Center" Margin="0,0,14,0" />
+            <TextBlock Name="FileDateLabel" Text="" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="Explorer'da ko'rsatish" Background="#172033" HoverColor="#24324D" BorderBrush="#293856" CornerRadius="7" Padding="11,5" Margin="0,0,8,0" FontSize="12" onClick="RevealCurrent" />
+            <Button Content="Tizim dasturida ochish" Background="#172033" HoverColor="#24324D" BorderBrush="#293856" CornerRadius="7" Padding="11,5" Margin="0,0,8,0" FontSize="12" onClick="OpenExternal" />
+            <Button Content="🗑 Savatga tashlash" Background="#3B1822" HoverColor="#581C2B" BorderBrush="#6D2337" Foreground="#FDA4AF" CornerRadius="7" Padding="11,5" FontSize="12" onClick="MoveToTrash" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Adaptive Smart File Preview (CSV/TSV DataGrid, JSON Table+Tree, Unlocked Image, HTML/PDF WebView2, or Code) -->
+      <FilePreview Grid.Row="2"
+                   Name="MainPreview"
+                   LatestFrom="$Downloads"
+                   Margin="14" />
+    </Grid>
+  </UI>
+</App>

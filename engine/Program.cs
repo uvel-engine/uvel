@@ -51,6 +51,13 @@ namespace Uvel
                 case "bridge":
                     BridgeCommand(args);
                     break;
+                case "daemon":
+                    DaemonCommand(args);
+                    break;
+                case "launch":
+                case "spawn":
+                    LaunchCommand(args);
+                    break;
                 case "native":
                     NativeCommand(args);
                     break;
@@ -226,6 +233,60 @@ namespace Uvel
                 Environment.Exit(0);
             };
             bridge.Start();
+        }
+
+        private static void DaemonCommand(string[] args)
+        {
+            int port = 9329;
+            for (int i = 1; i < args.Length; i++)
+            {
+                string arg = args[i].ToLowerInvariant();
+                if ((arg == "-p" || arg == "--port") && i + 1 < args.Length)
+                {
+                    int.TryParse(args[++i], out port);
+                }
+            }
+
+            SafeConsoleClear();
+            PrintMiniHeader();
+            PrintInfo("Starting Uvel Generative OS Daemon Host...");
+            UvelDaemonHost daemon = new UvelDaemonHost(port);
+            Console.CancelKeyPress += delegate(object sender, ConsoleCancelEventArgs e)
+            {
+                e.Cancel = true;
+                daemon.Stop();
+                Environment.Exit(0);
+            };
+            daemon.Run();
+        }
+
+        private static void LaunchCommand(string[] args)
+        {
+            string xmlPath = GetXmlPath(args, 1);
+            if (string.IsNullOrEmpty(xmlPath)) return;
+
+            int port = 9329;
+            string appId = "";
+            for (int i = 2; i < args.Length; i++)
+            {
+                string arg = args[i].ToLowerInvariant();
+                if ((arg == "-p" || arg == "--port") && i + 1 < args.Length)
+                    int.TryParse(args[++i], out port);
+                else if (arg == "--id" && i + 1 < args.Length)
+                    appId = args[++i];
+            }
+
+            string resp;
+            if (UvelDaemonHost.TrySendSpawnRequest(port, xmlPath, appId, out resp))
+            {
+                Console.ForegroundColor = ConsoleColor.Green;
+                Console.WriteLine("  [HOT-LAUNCH] Spawned via Uvel Daemon: " + resp);
+                Console.ResetColor();
+                return;
+            }
+
+            // Fallback: run directly if daemon is not active
+            RunApp(xmlPath, false);
         }
 
         private static void InstallProtocolCommand()
@@ -1464,15 +1525,28 @@ _tempDir = Path.Combine(Environment.CurrentDirectory, "build", "temp_" + Guid.Ne
                 CopyEngineFiles();
                 PrintOK();
 
-                PrintStep(5, 7, "Finding C# compiler...");
-                string cscPath = FindCsc();
-                if (string.IsNullOrEmpty(cscPath))
-                    throw new Exception("CSC compiler not found.");
-                PrintOK(Path.GetFileName(Path.GetDirectoryName(cscPath)));
+                string dotnetSdk = FindDotnetCli();
+                if (!string.IsNullOrEmpty(dotnetSdk))
+                {
+                    PrintStep(5, 7, "Detected .NET SDK...");
+                    PrintOK("dotnet");
 
-                PrintStep(6, 7, "Compiling...");
-                Compile(cscPath);
-                PrintOK();
+                    PrintStep(6, 7, "Building modern .NET 8 WPF executable...");
+                    CompileWithDotnet(dotnetSdk);
+                    PrintOK();
+                }
+                else
+                {
+                    PrintStep(5, 7, "Finding C# compiler...");
+                    string cscPath = FindCsc();
+                    if (string.IsNullOrEmpty(cscPath))
+                        throw new Exception("Neither dotnet SDK nor CSC compiler found.");
+                    PrintOK(Path.GetFileName(Path.GetDirectoryName(cscPath)));
+
+                    PrintStep(6, 7, "Compiling...");
+                    Compile(cscPath);
+                    PrintOK();
+                }
 
                 PrintStep(7, 7, "Cleaning up...");
                 Cleanup();
@@ -1566,10 +1640,15 @@ _tempDir = Path.Combine(Environment.CurrentDirectory, "build", "temp_" + Guid.Ne
         "WpfEngine.cs",
         "WpfUI.cs",
         "LogicRunner.cs",
+        "ComponentSystem.cs",
         "XmlParser.cs",
         "XamlRenderer.cs",
         "CSharpCompiler.cs",
-        "DevToolsServer.cs"
+        "DevToolsServer.cs",
+        "UvelSystemApi.cs",
+        "UvelOsControls.cs",
+        "UvelDaemonHost.cs",
+        "UvelBridgeServer.cs"
     };
 
     string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -1743,6 +1822,92 @@ _tempDir = Path.Combine(Environment.CurrentDirectory, "build", "temp_" + Guid.Ne
             catch { }
 
             return null;
+        }
+
+        private string FindDotnetCli()
+        {
+            string[] candidates = {
+                "C:\\Program Files\\dotnet\\dotnet.exe",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet\\dotnet.exe")
+            };
+            foreach (string c in candidates)
+            {
+                if (File.Exists(c)) return c;
+            }
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("dotnet", "--version")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using (Process p = Process.Start(psi))
+                {
+                    p.WaitForExit(3000);
+                    if (p.ExitCode == 0) return "dotnet";
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private void CompileWithDotnet(string dotnetExe)
+        {
+            string outType = ShowConsole ? "Exe" : "WinExe";
+            string projPath = Path.Combine(_tempDir, SanitizeName(AppName) + ".csproj");
+            StringBuilder proj = new StringBuilder();
+            proj.AppendLine("<Project Sdk=\"Microsoft.NET.Sdk\">");
+            proj.AppendLine("  <PropertyGroup>");
+            proj.AppendLine("    <OutputType>" + outType + "</OutputType>");
+            proj.AppendLine("    <TargetFramework>net8.0-windows</TargetFramework>");
+            proj.AppendLine("    <EnableWindowsTargeting>true</EnableWindowsTargeting>");
+            proj.AppendLine("    <UseWPF>true</UseWPF>");
+            proj.AppendLine("    <UseWindowsForms>true</UseWindowsForms>");
+            proj.AppendLine("    <AssemblyName>" + EscapeXmlAttr(AppName) + "</AssemblyName>");
+            proj.AppendLine("    <DefineConstants>$(DefineConstants);UVEL_MODERN</DefineConstants>");
+            proj.AppendLine("    <NoWarn>1701;1702;0618;SYSLIB0014;CA1416</NoWarn>");
+            if (!string.IsNullOrEmpty(IconPath) && File.Exists(IconPath))
+            {
+                proj.AppendLine("    <ApplicationIcon>" + EscapeXmlAttr(Path.GetFullPath(IconPath)) + "</ApplicationIcon>");
+            }
+            proj.AppendLine("  </PropertyGroup>");
+            proj.AppendLine("  <ItemGroup>");
+            proj.AppendLine("    <PackageReference Include=\"Microsoft.Web.WebView2\" Version=\"1.0.2903.40\" />");
+            proj.AppendLine("    <PackageReference Include=\"Microsoft.CodeAnalysis.CSharp\" Version=\"4.8.0\" />");
+            proj.AppendLine("  </ItemGroup>");
+            proj.AppendLine("</Project>");
+
+            File.WriteAllText(projPath, proj.ToString(), Encoding.UTF8);
+
+            string outAbs = Path.GetFullPath(OutputDirectory);
+            ProcessStartInfo psi = new ProcessStartInfo
+            {
+                FileName = dotnetExe,
+                Arguments = "publish \"" + projPath + "\" -c Release -o \"" + outAbs + "\" --nologo",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+
+            using (Process p = Process.Start(psi))
+            {
+                string stdout = p.StandardOutput.ReadToEnd();
+                string stderr = p.StandardError.ReadToEnd();
+                p.WaitForExit();
+                if (p.ExitCode != 0)
+                {
+                    throw new Exception("dotnet publish failed:\n" + (!string.IsNullOrEmpty(stderr) ? stderr : stdout));
+                }
+            }
+        }
+
+        private static string EscapeXmlAttr(string val)
+        {
+            if (string.IsNullOrEmpty(val)) return "";
+            return val.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
         }
 
         private string SanitizeName(string name)

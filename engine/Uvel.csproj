@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>uvel</AssemblyName>
+    <RootNamespace>Uvel</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);SYSLIB0014;CA1416;0618</NoWarn>
+    <DefineConstants>$(DefineConstants);NET8_0_OR_GREATER;UVEL_MODERN</DefineConstants>
+    <ApplicationIcon Condition="Exists('logo.ico')">logo.ico</ApplicationIcon>
+    <Version>4.0.0</Version>
+    <Product>Uvel Engine — Generative OS Runtime</Product>
+    <Company>UFlow</Company>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Core Uvel WPF Engine -->
+    <Compile Include="Program.cs" />
+    <Compile Include="WpfEngine.cs" />
+    <Compile Include="WpfUI.cs" />
+    <Compile Include="LogicRunner.cs" />
+    <Compile Include="XmlParser.cs" />
+    <Compile Include="XamlRenderer.cs" />
+    <Compile Include="ComponentSystem.cs" />
+    <Compile Include="CSharpCompiler.cs" />
+    <Compile Include="DevToolsServer.cs" />
+    <Compile Include="UvelBridgeServer.cs" />
+
+    <!-- Generative OS / Personal Ephemeral Software Subsystem -->
+    <Compile Include="UvelSystemApi.cs" />
+    <Compile Include="UvelOsControls.cs" />
+    <Compile Include="UvelDaemonHost.cs" />
+
+    <!-- Built-in Library & Experimental Native2D -->
+    <Compile Include="uvel\**\*.cs" />
+
+    <!-- External compiled plugins -->
+    <Compile Include="plugins\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Modern Chromium WebView2 for DBrowser & HTML Previews -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <!-- Roslyn Scripting / Compilation for C# Plugins & ManualC on .NET 8 -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="uvel\**\*.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="uvel\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="uvel\**\*.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

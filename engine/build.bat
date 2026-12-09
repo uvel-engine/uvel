@@ -1,16 +1,29 @@
-
-
 @echo off
-echo ========================================
-echo   Uvel Engine v3.0 - Build Script
-echo ========================================
+echo ========================================================
+echo   Uvel Engine v4.0 (Generative OS Runtime) - Build
+echo ========================================================
 echo.
+
+where dotnet >nul 2>nul
+if %ERRORLEVEL% EQU 0 (
+    echo [1/2] Detected modern .NET SDK. Building net8.0-windows with WebView2 + Roslyn...
+    dotnet build "%~dp0Uvel.csproj" -c Release -o "%~dp0bin" --nologo
+    if %ERRORLEVEL% EQU 0 (
+        echo.
+        echo ========================================================
+        echo   BUILD SUCCESS!  (.NET 8 + WebView2 + Roslyn)
+        echo   Output: %~dp0bin\uvel.exe
+        echo ========================================================
+        exit /b 0
+    )
+    echo [WARN] dotnet build returned non-zero. Falling back to legacy CSC...
+)
 
 set CSC=C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe
 set WPF=C:\Windows\Microsoft.NET\Framework\v4.0.30319\WPF
 
 if not exist "%CSC%" (
-    echo ERROR: CSC.exe not found!
+    echo ERROR: Neither dotnet SDK nor CSC.exe found!
     pause
     exit /b 1
 )
@@ -19,42 +32,20 @@ if not exist "%WPF%\PresentationCore.dll" (
     set WPF=C:\Windows\Microsoft.NET\Framework\v4.0.30319
 )
 
-if not exist "%WPF%\PresentationCore.dll" (
-    echo ERROR: WPF DLLs not found!
-    pause
-    exit /b 1
-)
-
 if not exist "bin" mkdir bin
 
-echo Compiling Uvel Engine...
-echo.
-
-:: Collect all plugin .cs files
-set PLUGIN_FILES=
-if exist "plugins\*.cs" (
-    for %%f in (plugins\*.cs) do (
-        set PLUGIN_FILES=!PLUGIN_FILES! "%%f"
-    )
-)
-
-:: Enable delayed expansion for plugin files
 setlocal EnableDelayedExpansion
-
 set UVEL_LIB_FILES=
 if exist "uvel" (
     for /R "uvel" %%f in (*.cs) do (
         set UVEL_LIB_FILES=!UVEL_LIB_FILES! "%%f"
     )
-    echo Found Uvel library sources: !UVEL_LIB_FILES!
 )
-
 set PLUGIN_LIST=
 if exist "plugins" (
     for %%f in (plugins\*.cs) do (
         set PLUGIN_LIST=!PLUGIN_LIST! "%%f"
     )
-    echo Found external plugins: !PLUGIN_LIST!
 )
 
 "%CSC%" ^
@@ -66,6 +57,8 @@ if exist "plugins" (
 /win32icon:logo.ico ^
 /r:System.dll ^
 /r:System.Core.dll ^
+/r:System.Data.dll ^
+/r:System.Data.DataSetExtensions.dll ^
 /r:System.Xml.dll ^
 /r:System.Xml.Linq.dll ^
 /r:System.Xaml.dll ^
@@ -84,6 +77,9 @@ CSharpCompiler.cs ^
 XmlParser.cs ^
 DevToolsServer.cs ^
 UvelBridgeServer.cs ^
+UvelSystemApi.cs ^
+UvelOsControls.cs ^
+UvelDaemonHost.cs ^
 Program.cs ^
 ComponentSystem.cs ^
 !UVEL_LIB_FILES! ^
@@ -94,21 +90,12 @@ endlocal
 if %ERRORLEVEL% EQU 0 (
     echo.
     echo ========================================
-    echo   BUILD SUCCESS!
-    echo   Output: bin\uvel.exe
+    echo   LEGACY BUILD SUCCESS! Output: bin\uvel.exe
     echo ========================================
-    echo.
-    echo   Builtin plugins: 10
-    echo   Copying Uvel XML libraries...
     if exist "bin\uvel" rmdir /s /q "bin\uvel"
     if exist "uvel" xcopy "uvel" "bin\uvel" /E /I /Y >nul
-    if exist "plugins\*.cs" (
-        echo   External plugins: compiled into binary
-    )
-    echo.
 ) else (
     echo.
     echo   BUILD FAILED!
-    echo.
 )
 pause

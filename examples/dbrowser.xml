@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<App Title="DBrowser — Shaxsiy Yengil Brauzer"
+     Width="1280" Height="820"
+     Background="#090D16"
+     CenterScreen="true">
+
+  <Shortcuts>
+    <KeyBinding Key="Alt+Left" Handler="GoBack" />
+    <KeyBinding Key="Alt+Right" Handler="GoForward" />
+    <KeyBinding Key="F5" Handler="ReloadPage" />
+    <KeyBinding Key="Ctrl+R" Handler="ReloadPage" />
+    <KeyBinding Key="Ctrl+D" Handler="OpenSite1" />
+  </Shortcuts>
+
+  <Bindings>
+    <Bind Variable="WebMain_url" Control="UrlInput" Property="Text" />
+    <Bind Variable="WebMain_title" Control="PageTitleText" Property="Text" />
+  </Bindings>
+
+  <Logic>
+    <Handler Name="OpenSite1">
+      <Navigate Control="WebMain" Url="https://github.com" />
+      <Set Control="UrlInput" Property="Text" Value="https://github.com" />
+    </Handler>
+
+    <Handler Name="OpenSite2">
+      <Navigate Control="WebMain" Url="https://news.ycombinator.com" />
+      <Set Control="UrlInput" Property="Text" Value="https://news.ycombinator.com" />
+    </Handler>
+
+    <Handler Name="OpenSite3">
+      <Navigate Control="WebMain" Url="https://wikipedia.org" />
+      <Set Control="UrlInput" Property="Text" Value="https://wikipedia.org" />
+    </Handler>
+
+    <Handler Name="NavigateFromBar">
+      <Navigate Control="WebMain" Url="{UrlInput.Text}" />
+    </Handler>
+
+    <Handler Name="GoBack">
+      <BrowserBack Control="WebMain" />
+    </Handler>
+
+    <Handler Name="GoForward">
+      <BrowserForward Control="WebMain" />
+    </Handler>
+
+    <Handler Name="ReloadPage">
+      <BrowserReload Control="WebMain" />
+    </Handler>
+  </Logic>
+
+  <UI>
+    <Grid Background="#090D16">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="56" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="26" />
+      </Grid.RowDefinitions>
+
+      <!-- Minimalist Personal Top Bar: Brand + 3 Pinned Sites + Smart URL Bar -->
+      <Border Grid.Row="0" Background="#111827" BorderBrush="#1F2937" BorderThickness="0,0,0,1" Padding="14,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <!-- Brand & Navigation Controls -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+            <Border Background="#2563EB" CornerRadius="8" Padding="10,5" Margin="0,0,10,0">
+              <TextBlock Text="DBrowser" FontSize="13" FontWeight="Bold" Foreground="#FFFFFF" />
+            </Border>
+            <Button Content="←" Width="32" Height="32" Padding="0" CornerRadius="7" Background="#1F2937" HoverColor="#374151" BorderBrush="#374151" Margin="0,0,4,0" onClick="GoBack" />
+            <Button Content="→" Width="32" Height="32" Padding="0" CornerRadius="7" Background="#1F2937" HoverColor="#374151" BorderBrush="#374151" Margin="0,0,4,0" onClick="GoForward" />
+            <Button Content="⟳" Width="32" Height="32" Padding="0" CornerRadius="7" Background="#1F2937" HoverColor="#374151" BorderBrush="#374151" onClick="ReloadPage" />
+          </StackPanel>
+
+          <!-- Only My 3 Pinned Sites -->
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+            <Button Content="1 · GitHub" Background="#172554" HoverColor="#1E3A8A" BorderBrush="#1D4ED8" Foreground="#93C5FD" CornerRadius="8" Padding="12,6" Margin="0,0,6,0" FontSize="12.5" FontWeight="SemiBold" onClick="OpenSite1" />
+            <Button Content="2 · Hacker News" Background="#27170A" HoverColor="#432008" BorderBrush="#9A3412" Foreground="#FDBA74" CornerRadius="8" Padding="12,6" Margin="0,0,6,0" FontSize="12.5" FontWeight="SemiBold" onClick="OpenSite2" />
+            <Button Content="3 · Wikipedia" Background="#14261C" HoverColor="#14532D" BorderBrush="#15803D" Foreground="#86EFAC" CornerRadius="8" Padding="12,6" FontSize="12.5" FontWeight="SemiBold" onClick="OpenSite3" />
+          </StackPanel>
+
+          <!-- Instant Address / Search Box -->
+          <TextBox Grid.Column="2"
+                   Name="UrlInput"
+                   Text="https://github.com"
+                   Placeholder="URL yoki qidiruv so'zini yozib Enter bosing..."
+                   Height="34"
+                   Background="#0B0F19"
+                   BorderBrush="#334155"
+                   FocusBorderColor="#38BDF8"
+                   CornerRadius="8"
+                   Padding="12,6"
+                   FontSize="13"
+                   onEnter="NavigateFromBar" />
+
+          <Button Grid.Column="3"
+                  Content="Ochish"
+                  Background="#2563EB"
+                  HoverColor="#1D4ED8"
+                  BorderBrush="#2563EB"
+                  CornerRadius="8"
+                  Padding="14,6"
+                  Margin="8,0,0,0"
+                  FontSize="12.5"
+                  FontWeight="SemiBold"
+                  onClick="NavigateFromBar" />
+        </Grid>
+      </Border>
+
+      <!-- Native Chromium WebView2 Engine -->
+      <WebView Grid.Row="1"
+               Name="WebMain"
+               Url="https://github.com" />
+
+      <!-- Lightweight Status Strip -->
+      <Border Grid.Row="2" Background="#0D1320" BorderBrush="#1E293B" BorderThickness="0,1,0,0" Padding="14,0">
+        <Grid>
+          <TextBlock Name="PageTitleText" Text="DBrowser Ready — Powered by Uvel WebView2" FontSize="11.5" Foreground="#64748B" VerticalAlignment="Center" />
+          <TextBlock Text="Alt+←/→ Oldinga/Orqaga · F5 Yangilash" FontSize="11" Foreground="#475569" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+    </Grid>
+  </UI>
+</App>
