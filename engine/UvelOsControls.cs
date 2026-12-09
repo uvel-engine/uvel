@@ -48,6 +48,18 @@ namespace Uvel.WPF
         public string OnLoadedHandler { get; set; }
         public string OnTitleChangedHandler { get; set; }
 
+        public string OnNavigationCompletedHandler
+        {
+            get { return OnLoadedHandler; }
+            set { OnLoadedHandler = value; }
+        }
+
+        public string OnSourceChangedHandler
+        {
+            get { return OnNavigateHandler; }
+            set { OnNavigateHandler = value; }
+        }
+
         public string SourceUrl
         {
             get { return _currentUrl; }
@@ -62,9 +74,14 @@ namespace Uvel.WPF
 
         public string DocumentTitle { get; private set; }
 
-        public UvelWebViewHost(WpfEngine engine)
+        public UvelWebViewHost(WpfEngine engine) : this(engine, null)
+        {
+        }
+
+        public UvelWebViewHost(WpfEngine engine, string controlName)
         {
             _engine = engine;
+            if (!string.IsNullOrEmpty(controlName)) Name = controlName;
             Background = new SolidColorBrush(Color.FromRgb(15, 17, 26));
             ClipToBounds = true;
             InitializeControl();
@@ -315,6 +332,27 @@ namespace Uvel.WPF
             if (_fallbackBrowser != null) { try { _fallbackBrowser.Refresh(); } catch { } }
         }
 
+        public void Reload()
+        {
+            ReloadPage();
+        }
+
+        public void ExecuteScript(string script)
+        {
+            if (string.IsNullOrWhiteSpace(script)) return;
+#if NET8_0_OR_GREATER || UVEL_WEBVIEW2
+            if (_usingWebView2 && _webView2Ready && _webView2 != null && _webView2.CoreWebView2 != null)
+            {
+                try { _ = _webView2.CoreWebView2.ExecuteScriptAsync(script); } catch { }
+                return;
+            }
+#endif
+            if (_fallbackBrowser != null)
+            {
+                try { _fallbackBrowser.InvokeScript("eval", new object[] { script }); } catch { }
+            }
+        }
+
         public static string NormalizeUrl(string input)
         {
             if (string.IsNullOrWhiteSpace(input)) return "about:blank";
@@ -348,6 +386,8 @@ namespace Uvel.WPF
             string prefix = !string.IsNullOrEmpty(Name) ? Name : "browser";
             _engine.SetVariable(prefix + ".url", _currentUrl ?? "");
             _engine.SetVariable(prefix + ".title", DocumentTitle ?? "");
+            _engine.SetVariable(prefix + "_url", _currentUrl ?? "");
+            _engine.SetVariable(prefix + "_title", DocumentTitle ?? "");
             _engine.SetVariable("_browserUrl", _currentUrl ?? "");
             _engine.SetVariable("_browserTitle", DocumentTitle ?? "");
         }
@@ -382,6 +422,18 @@ namespace Uvel.WPF
         public string OnRowSelectHandler { get; set; }
         public string OnRowDoubleClickHandler { get; set; }
 
+        public string OnRowSelectedHandler
+        {
+            get { return OnRowSelectHandler; }
+            set { OnRowSelectHandler = value; }
+        }
+
+        public string OnRowActivatedHandler
+        {
+            get { return OnRowDoubleClickHandler; }
+            set { OnRowDoubleClickHandler = value; }
+        }
+
         public bool ShowToolbar
         {
             get { return _toolbar.Visibility == Visibility.Visible; }
@@ -398,9 +450,14 @@ namespace Uvel.WPF
             get { return _dataTable != null ? _dataTable.Columns.Count : 0; }
         }
 
-        public UvelDataTableView(WpfEngine engine)
+        public UvelDataTableView(WpfEngine engine) : this(engine, null, true)
+        {
+        }
+
+        public UvelDataTableView(WpfEngine engine, string controlName, bool showSearch)
         {
             _engine = engine;
+            if (!string.IsNullOrEmpty(controlName)) Name = controlName;
             Background = new SolidColorBrush(Color.FromRgb(15, 23, 42));
             BorderBrush = new SolidColorBrush(Color.FromRgb(30, 41, 59));
             BorderThickness = new Thickness(1);
@@ -417,7 +474,8 @@ namespace Uvel.WPF
                 Background = new SolidColorBrush(Color.FromRgb(17, 24, 39)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(30, 41, 59)),
                 BorderThickness = new Thickness(0, 0, 0, 1),
-                Padding = new Thickness(12, 8, 12, 8)
+                Padding = new Thickness(12, 8, 12, 8),
+                Visibility = showSearch ? Visibility.Visible : Visibility.Collapsed
             };
 
             Grid barGrid = new Grid();
@@ -734,9 +792,11 @@ namespace Uvel.WPF
         private readonly ObservableCollection<UvelGalleryItem> _items;
         private int _deletedCount;
         private double _tileSize = 156;
+        private string _currentFolder = "";
 
         public string OnSelectHandler { get; set; }
         public string OnDeleteHandler { get; set; }
+        public string OnOpenHandler { get; set; }
         public bool UseRecycleBin { get; set; }
         public bool EnableKeyboardDelete { get; set; }
 
@@ -756,9 +816,15 @@ namespace Uvel.WPF
             set { _previewPane.Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
         }
 
-        public UvelImageGalleryView(WpfEngine engine)
+        public UvelImageGalleryView(WpfEngine engine) : this(engine, null, 156, true)
+        {
+        }
+
+        public UvelImageGalleryView(WpfEngine engine, string controlName, int thumbWidth, bool showInspector)
         {
             _engine = engine;
+            if (!string.IsNullOrEmpty(controlName)) Name = controlName;
+            _tileSize = Math.Max(72, Math.Min(360, thumbWidth));
             _items = new ObservableCollection<UvelGalleryItem>();
             UseRecycleBin = true;
             EnableKeyboardDelete = true;
@@ -824,7 +890,8 @@ namespace Uvel.WPF
                 Background = new SolidColorBrush(Color.FromRgb(15, 23, 42)),
                 BorderBrush = new SolidColorBrush(Color.FromRgb(30, 41, 59)),
                 BorderThickness = new Thickness(1, 0, 0, 0),
-                Padding = new Thickness(16)
+                Padding = new Thickness(16),
+                Visibility = showInspector ? Visibility.Visible : Visibility.Collapsed
             };
 
             Grid prevGrid = new Grid();
@@ -902,12 +969,13 @@ namespace Uvel.WPF
             return dt;
         }
 
-        public int LoadFolder(string folderPath, bool recursive = false, string sortBy = "modified")
+        public int LoadFolder(string folderPath, bool recursive = false, string sortBy = "modified", int maxItems = 10000)
         {
             _items.Clear();
             _deletedCount = 0;
+            _currentFolder = UvelSystemApi.ExpandPath(folderPath, _engine != null ? _engine.CurrentXmlPath : null);
 
-            List<UvelSystemApi.UvelFileRecord> files = UvelSystemApi.ScanDirectory(folderPath, "images", sortBy, true, 10000, recursive);
+            List<UvelSystemApi.UvelFileRecord> files = UvelSystemApi.ScanDirectory(_currentFolder, "images", recursive, sortBy, maxItems > 0 ? maxItems : 10000);
             int decodePx = (int)Math.Max(180, _tileSize * 1.5);
 
             foreach (UvelSystemApi.UvelFileRecord f in files)
@@ -995,6 +1063,46 @@ namespace Uvel.WPF
             _listBox.ScrollIntoView(_listBox.SelectedItem);
         }
 
+        public void ToggleMarkSelected()
+        {
+            UvelGalleryItem cur = _listBox.SelectedItem as UvelGalleryItem;
+            if (cur != null)
+            {
+                cur.IsMarked = !cur.IsMarked;
+                PublishGalleryStats();
+            }
+        }
+
+        public int DeleteAllMarked()
+        {
+            List<UvelGalleryItem> marked = new List<UvelGalleryItem>();
+            foreach (UvelGalleryItem item in _items)
+            {
+                if (item.IsMarked) marked.Add(item);
+            }
+            if (marked.Count == 0) return DeleteSelected();
+
+            int removed = 0;
+            foreach (UvelGalleryItem item in marked)
+            {
+                if (UvelSystemApi.DeleteFile(item.FullPath, UseRecycleBin))
+                {
+                    _items.Remove(item);
+                    removed++;
+                    _deletedCount++;
+                }
+            }
+
+            if (_items.Count > 0 && _listBox.SelectedIndex < 0)
+                _listBox.SelectedIndex = 0;
+
+            PublishGalleryStats();
+            if (removed > 0 && !string.IsNullOrEmpty(OnDeleteHandler))
+                _engine.ExecuteHandler(OnDeleteHandler, this);
+
+            return removed;
+        }
+
         private void OnGalleryKeyDown(object sender, KeyEventArgs e)
         {
             if (EnableKeyboardDelete && (e.Key == Key.Delete || e.Key == Key.Back || e.Key == Key.X))
@@ -1004,15 +1112,19 @@ namespace Uvel.WPF
             }
             else if (e.Key == Key.Space)
             {
-                UvelGalleryItem cur = _listBox.SelectedItem as UvelGalleryItem;
-                if (cur != null) cur.IsMarked = !cur.IsMarked;
-                PublishGalleryStats();
+                ToggleMarkSelected();
                 e.Handled = true;
             }
             else if (e.Key == Key.Enter)
             {
                 UvelGalleryItem cur = _listBox.SelectedItem as UvelGalleryItem;
-                if (cur != null) UvelSystemApi.OpenWithDefaultApp(cur.FullPath);
+                if (cur != null)
+                {
+                    if (!string.IsNullOrEmpty(OnOpenHandler))
+                        _engine.ExecuteHandler(OnOpenHandler, this);
+                    else
+                        UvelSystemApi.OpenWithDefaultApp(cur.FullPath);
+                }
                 e.Handled = true;
             }
         }
@@ -1066,6 +1178,11 @@ namespace Uvel.WPF
             _engine.SetVariable(prefix + ".selectedPath", cur != null ? cur.FullPath : "");
             _engine.SetVariable(prefix + ".selectedName", cur != null ? cur.FileName : "");
             _engine.SetVariable(prefix + ".selectedSize", cur != null ? cur.SizeHuman : "");
+            _engine.SetVariable(prefix + "_folder", _currentFolder ?? "");
+            _engine.SetVariable(prefix + "_count", _items.Count);
+            _engine.SetVariable(prefix + "_deletedCount", _deletedCount);
+            _engine.SetVariable(prefix + "_selectedPath", cur != null ? cur.FullPath : "");
+            _engine.SetVariable(prefix + "_selectedName", cur != null ? cur.FileName : "");
         }
     }
 
@@ -1080,9 +1197,16 @@ namespace Uvel.WPF
         private readonly Grid _body;
         private string _currentPath;
 
-        public UvelFilePreviewHost(WpfEngine engine)
+        public string OnLoadedHandler { get; set; }
+
+        public UvelFilePreviewHost(WpfEngine engine) : this(engine, null)
+        {
+        }
+
+        public UvelFilePreviewHost(WpfEngine engine, string controlName)
         {
             _engine = engine;
+            if (!string.IsNullOrEmpty(controlName)) Name = controlName;
             Background = new SolidColorBrush(Color.FromRgb(15, 23, 42));
             BorderBrush = new SolidColorBrush(Color.FromRgb(30, 41, 59));
             BorderThickness = new Thickness(1);
@@ -1114,6 +1238,11 @@ namespace Uvel.WPF
                 _engine.SetVariable(prefix + ".kind", info.Kind);
                 _engine.SetVariable(prefix + ".size", info.SizeHuman);
                 _engine.SetVariable(prefix + ".modified", info.Modified.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
+                _engine.SetVariable(prefix + "_path", info.FullPath);
+                _engine.SetVariable(prefix + "_name", info.Name);
+                _engine.SetVariable(prefix + "_ext", info.Extension);
+                _engine.SetVariable(prefix + "_kind", info.Kind);
+                _engine.SetVariable(prefix + "_size", info.SizeHuman);
             }
 
             switch (info.Kind)
@@ -1192,6 +1321,11 @@ namespace Uvel.WPF
                     ShowBinarySummary(info);
                     break;
                 }
+            }
+
+            if (_engine != null && !string.IsNullOrEmpty(OnLoadedHandler))
+            {
+                _engine.ExecuteHandler(OnLoadedHandler, this);
             }
         }
 

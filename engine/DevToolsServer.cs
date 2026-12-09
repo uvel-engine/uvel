@@ -93,7 +93,7 @@ namespace Uvel
                 {
                     _listener.Start();
                 }
-                catch (HttpListenerException ex)
+                catch (HttpListenerException)
                 {
                     // Port might be in use, try next port
                     _port = _port + 1;

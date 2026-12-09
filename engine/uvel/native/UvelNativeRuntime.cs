@@ -230,7 +230,7 @@ namespace Uvel.Native2D
         private UvelElement FindByName(UvelElement el, string name) { if (el == null || string.IsNullOrEmpty(name)) return null; if (el.Name == name) return el; foreach (UvelElement c in el.Children) { UvelElement f = FindByName(c, name); if (f != null) return f; } return null; }
         private string Attr(XmlNode n, string name, string def) { XmlAttribute a = n == null || n.Attributes == null ? null : n.Attributes[name]; return a == null ? def : a.Value; }
 
-        private void Layout(UvelElement root, Rectangle area) { LayoutElement(root, area, 0); }
+        private new void Layout(UvelElement root, Rectangle area) { LayoutElement(root, area, 0); }
         private void LayoutElement(UvelElement el, Rectangle area, int depth)
         {
             if (el.HasFrame) el.Bounds = new Rectangle(area.X + Math.Max(0, el.X), area.Y + Math.Max(0, el.Y), Math.Max(8, el.W <= 0 ? area.Width : el.W), Math.Max(8, el.H <= 0 ? area.Height : el.H));

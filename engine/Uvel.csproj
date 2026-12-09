@@ -11,7 +11,8 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <NoWarn>$(NoWarn);SYSLIB0014;CA1416;0618</NoWarn>
+    <NoWarn>$(NoWarn);SYSLIB0014;CA1416;0618;IL3000</NoWarn>
+    <PublishReadyToRun>false</PublishReadyToRun>
     <DefineConstants>$(DefineConstants);NET8_0_OR_GREATER;UVEL_MODERN</DefineConstants>
     <ApplicationIcon Condition="Exists('logo.ico')">logo.ico</ApplicationIcon>
     <Version>4.0.0</Version>

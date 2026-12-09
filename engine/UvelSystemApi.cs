@@ -193,6 +193,44 @@ namespace Uvel.WPF
             public DateTime Modified { get; set; }
             public DateTime Created { get; set; }
             public string Kind { get; set; }
+
+            public string ModifiedHuman
+            {
+                get { return Modified.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture); }
+            }
+
+            public string DirectoryPath
+            {
+                get { return !string.IsNullOrEmpty(FullPath) ? (Path.GetDirectoryName(FullPath) ?? "") : ""; }
+            }
+        }
+
+        public class UvelFileEntry : UvelFileRecord
+        {
+        }
+
+        public class UvelFileInspection
+        {
+            public bool Exists { get; set; }
+            public string FullPath { get; set; }
+            public string Name { get; set; }
+            public string Extension { get; set; }
+            public string Kind { get; set; }
+            public long SizeBytes { get; set; }
+            public string SizeHuman { get; set; }
+            public string ModifiedHuman { get; set; }
+            public int RowCount { get; set; }
+            public int ColumnCount { get; set; }
+            public string TextPreview { get; set; }
+        }
+
+        public static List<UvelFileRecord> ScanDirectory(string folderPath, string extensionsFilter, bool recursive, string sortBy, int limit, string baseXmlPath = null)
+        {
+            string s = (sortBy ?? "newest").Trim().ToLowerInvariant();
+            bool desc = s != "oldest" && s != "name" && s != "name_asc" && s != "size_asc";
+            string normalizedSort = (s == "newest" || s == "oldest") ? "modified" : s.Replace("_desc", "").Replace("_asc", "");
+            string resolvedFolder = ExpandPath(folderPath, baseXmlPath);
+            return ScanDirectory(resolvedFolder, extensionsFilter, normalizedSort, desc, limit, recursive);
         }
 
         public static List<UvelFileRecord> ScanDirectory(string folderPath, string extensionsFilter, string sortBy, bool descending, int limit, bool recursive)
@@ -278,6 +316,13 @@ namespace Uvel.WPF
             return list.Count > 0 ? list[0] : null;
         }
 
+        public static UvelFileRecord GetLatestFile(string folderPath, string extensionsFilter, bool recursive, string baseXmlPath)
+        {
+            string resolved = ExpandPath(folderPath, baseXmlPath);
+            List<UvelFileRecord> list = ScanDirectory(resolved, extensionsFilter, "modified", true, 1, recursive);
+            return list.Count > 0 ? list[0] : null;
+        }
+
         public static UvelFileRecord InspectFile(string filePath, string baseXmlPath = null)
         {
             string resolved = ExpandPath(filePath, baseXmlPath);
@@ -290,6 +335,42 @@ namespace Uvel.WPF
             {
                 return null;
             }
+        }
+
+        public static UvelFileInspection InspectFile(string filePath, int maxRows, string baseXmlPath)
+        {
+            UvelFileRecord rec = InspectFile(filePath, baseXmlPath);
+            if (rec == null)
+            {
+                return new UvelFileInspection { Exists = false, Kind = "unknown", SizeHuman = "0 B" };
+            }
+
+            UvelFileInspection info = new UvelFileInspection
+            {
+                Exists = true,
+                FullPath = rec.FullPath,
+                Name = rec.Name,
+                Extension = rec.Extension,
+                Kind = rec.Kind,
+                SizeBytes = rec.SizeBytes,
+                SizeHuman = rec.SizeHuman,
+                ModifiedHuman = rec.ModifiedHuman,
+                TextPreview = ""
+            };
+
+            if (rec.Kind == "table" || rec.Kind == "json")
+            {
+                UvelTableData td = ParseTableFromFile(rec.FullPath, maxRows > 0 ? maxRows : 500);
+                info.RowCount = td.Rows.Count;
+                info.ColumnCount = td.Columns.Count;
+                info.TextPreview = ReadTextPreview(rec.FullPath, 16384);
+            }
+            else if (rec.Kind == "text" || rec.Kind == "markdown" || rec.Kind == "web")
+            {
+                info.TextPreview = ReadTextPreview(rec.FullPath, 32768);
+            }
+
+            return info;
         }
 
         private static UvelFileRecord CreateRecord(FileInfo fi)
@@ -438,13 +519,18 @@ namespace Uvel.WPF
             return sb.ToString();
         }
 
+        public static string FileEntriesToJson(List<UvelFileRecord> records)
+        {
+            return SerializeFileListToJson(records);
+        }
+
         #endregion
 
         #region Safe Deletion (Recycle Bin) & Shell Operations
 
-        public static bool DeleteFile(string path, bool sendToRecycleBin)
+        public static bool DeleteFile(string path, bool sendToRecycleBin, string baseXmlPath = null)
         {
-            string resolved = ExpandPath(path);
+            string resolved = ExpandPath(path, baseXmlPath);
             if (string.IsNullOrEmpty(resolved) || !File.Exists(resolved))
                 return false;
 
@@ -474,9 +560,9 @@ namespace Uvel.WPF
             }
         }
 
-        public static bool RevealInExplorer(string path)
+        public static bool RevealInExplorer(string path, string baseXmlPath = null)
         {
-            string resolved = ExpandPath(path);
+            string resolved = ExpandPath(path, baseXmlPath);
             if (string.IsNullOrEmpty(resolved)) return false;
 
             try
@@ -496,13 +582,13 @@ namespace Uvel.WPF
             return false;
         }
 
-        public static bool OpenWithDefaultApp(string pathOrUrl)
+        public static bool OpenWithDefaultApp(string pathOrUrl, string baseXmlPath = null)
         {
             if (string.IsNullOrEmpty(pathOrUrl)) return false;
             string target = pathOrUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                             pathOrUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
                 ? pathOrUrl
-                : ExpandPath(pathOrUrl);
+                : ExpandPath(pathOrUrl, baseXmlPath);
             try
             {
                 Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });

@@ -10,6 +10,7 @@ using Microsoft.CSharp;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
+using Microsoft.CodeAnalysis.Text;
 #endif
 
 namespace Uvel.WPF
@@ -290,6 +291,19 @@ namespace Uvel.WPF
                 SyntaxTree tree = CSharpSyntaxTree.ParseText(code);
                 List<MetadataReference> references = new List<MetadataReference>();
                 HashSet<string> addedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                string tpa = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string;
+                if (!string.IsNullOrEmpty(tpa))
+                {
+                    string[] tpaPaths = tpa.Split(new char[] { Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (string tp in tpaPaths)
+                    {
+                        if (File.Exists(tp) && addedPaths.Add(tp))
+                        {
+                            try { references.Add(MetadataReference.CreateFromFile(tp)); } catch { }
+                        }
+                    }
+                }
 
                 Assembly[] loaded = AppDomain.CurrentDomain.GetAssemblies();
                 foreach (Assembly asm in loaded)
