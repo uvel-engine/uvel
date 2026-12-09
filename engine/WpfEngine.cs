@@ -205,6 +205,8 @@ private bool _ipcRunning;
         }
 
         private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWCP_ROUND = 2;
         private const int DWMWA_MICA_EFFECT = 1029;
         private const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
 
@@ -2705,6 +2707,18 @@ public CSharpCompiler GetCompiler()
     // shuning uchun ular Loaded eventida qolishi kerak.
     window.Loaded += delegate
     {
+        // Hardware-accelerated Windows 11 rounded corners (zero GPU cost)
+        try
+        {
+            IntPtr hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                int roundPref = DWMWCP_ROUND;
+                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref roundPref, sizeof(int));
+            }
+        }
+        catch { }
+
         // Dark mode
         if (!string.IsNullOrEmpty(darkMode) && darkMode.ToLower() == "true")
         {
