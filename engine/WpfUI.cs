@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Shell;
 using System.Xml;
 // WpfUI.cs fayl boshiga qo'shing:
 using System.Windows.Input;
@@ -16,6 +17,7 @@ namespace Uvel.WPF
         private WpfEngine _engine;
         private Dictionary<string, StyleDefinition> _styles;
         private List<PendingOsHostMount> _pendingOsMounts;
+        private bool _isLightTheme = true;
 
         private class PendingOsHostMount
         {
@@ -95,6 +97,24 @@ namespace Uvel.WPF
     // Register controls IMMEDIATELY after XAML load, not in Loaded event
     if (window != null && window.Content != null)
     {
+        string chromeless = GetAttribute(rootNode, "Chromeless", GetAttribute(rootNode, "WindowStyle", "")).ToLowerInvariant();
+        if (chromeless == "true" || chromeless == "none" || chromeless == "apple" || chromeless == "liquid")
+        {
+            try
+            {
+                WindowChrome chrome = new WindowChrome
+                {
+                    CaptionHeight = 0,
+                    ResizeBorderThickness = new Thickness(6),
+                    GlassFrameThickness = new Thickness(0),
+                    CornerRadius = new CornerRadius(14),
+                    UseAeroCaptionButtons = false
+                };
+                WindowChrome.SetWindowChrome(window, chrome);
+            }
+            catch { }
+        }
+
         RegisterNamedControlsFromContent(window);
         HydratePendingOsControls();
     }
@@ -210,7 +230,7 @@ private void HydratePendingOsControls()
                 bool initChecked = GetAttribute(node, "Checked", GetAttribute(node, "IsChecked", "false")).Equals("true", StringComparison.OrdinalIgnoreCase);
                 string accent = ResolveValue(GetAttribute(node, "AccentColor", GetAttribute(node, "Accent", "#34C759")));
                 string label = ResolveValue(GetAttribute(node, "Label", GetAttribute(node, "Text", "")));
-                UvelLiquidToggle toggle = new UvelLiquidToggle(_engine, ctrlName, initChecked, accent, label)
+                UvelLiquidToggle toggle = new UvelLiquidToggle(_engine, ctrlName, initChecked, accent, label, _isLightTheme)
                 {
                     OnChangeHandler = GetAttribute(node, "onChange", GetAttribute(node, "onToggle", "")),
                     BoundVariable = GetAttribute(node, "Variable", GetAttribute(node, "Bind", ""))
@@ -225,7 +245,7 @@ private void HydratePendingOsControls()
                 int selIdx = 0;
                 int.TryParse(GetAttribute(node, "SelectedIndex", "0"), out selIdx);
                 string accent = ResolveValue(GetAttribute(node, "AccentColor", GetAttribute(node, "Accent", "")));
-                UvelLiquidSegmented seg = new UvelLiquidSegmented(_engine, ctrlName, options, selIdx, accent)
+                UvelLiquidSegmented seg = new UvelLiquidSegmented(_engine, ctrlName, options, selIdx, accent, _isLightTheme)
                 {
                     OnChangeHandler = GetAttribute(node, "onChange", GetAttribute(node, "onSelect", GetAttribute(node, "onSelectionChanged", ""))),
                     BoundVariable = GetAttribute(node, "Variable", GetAttribute(node, "Bind", ""))
@@ -237,9 +257,9 @@ private void HydratePendingOsControls()
             case "DynamicIsland":
             {
                 string icon = ResolveValue(GetAttribute(node, "Icon", "✦"));
-                string title = ResolveValue(GetAttribute(node, "Title", GetAttribute(node, "Text", "Uvel Liquid OS")));
-                string detail = ResolveValue(GetAttribute(node, "Detail", GetAttribute(node, "Subtitle", "Spatial fluid engine active")));
-                string accent = ResolveValue(GetAttribute(node, "AccentColor", GetAttribute(node, "Accent", "#38BDF8")));
+                string title = ResolveValue(GetAttribute(node, "Title", GetAttribute(node, "Text", "Uvel OS")));
+                string detail = ResolveValue(GetAttribute(node, "Detail", GetAttribute(node, "Subtitle", "Lightweight spatial UI ready")));
+                string accent = ResolveValue(GetAttribute(node, "AccentColor", GetAttribute(node, "Accent", "#34C759")));
                 UvelDynamicIsland island = new UvelDynamicIsland(_engine, ctrlName, icon, title, detail, accent)
                 {
                     OnClickHandler = GetAttribute(node, "onClick", "")
@@ -256,8 +276,8 @@ private void HydratePendingOsControls()
                 double.TryParse(ResolveValue(GetAttribute(node, "Value", "72")), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out val);
                 string icon = ResolveValue(GetAttribute(node, "Icon", "☀"));
                 string label = ResolveValue(GetAttribute(node, "Label", GetAttribute(node, "Title", "")));
-                string accent = ResolveValue(GetAttribute(node, "AccentColor", GetAttribute(node, "Accent", "#FFFFFF")));
-                UvelLiquidSlider slider = new UvelLiquidSlider(_engine, ctrlName, min, max, val, icon, label, accent)
+                string accent = ResolveValue(GetAttribute(node, "AccentColor", GetAttribute(node, "Accent", "#007AFF")));
+                UvelLiquidSlider slider = new UvelLiquidSlider(_engine, ctrlName, min, max, val, icon, label, accent, _isLightTheme)
                 {
                     OnChangeHandler = GetAttribute(node, "onChange", GetAttribute(node, "onValueChanged", "")),
                     BoundVariable = GetAttribute(node, "Variable", GetAttribute(node, "Bind", ""))
@@ -269,11 +289,11 @@ private void HydratePendingOsControls()
             case "LiquidOrb":
             {
                 string colorHex = ResolveValue(GetAttribute(node, "Color", GetAttribute(node, "AccentColor", "#38BDF8")));
-                double size = 340, blur = 95, opacity = 0.45;
+                double size = 340, blur = 0, opacity = 0.14;
                 double.TryParse(GetAttribute(node, "Size", "340"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out size);
-                double.TryParse(GetAttribute(node, "Blur", "95"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out blur);
-                double.TryParse(GetAttribute(node, "Opacity", "0.45"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out opacity);
-                bool animate = !GetAttribute(node, "Animate", "true").Equals("false", StringComparison.OrdinalIgnoreCase);
+                double.TryParse(GetAttribute(node, "Blur", "0"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out blur);
+                double.TryParse(GetAttribute(node, "Opacity", "0.14"), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out opacity);
+                bool animate = GetAttribute(node, "Animate", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
                 UvelLiquidOrb orb = new UvelLiquidOrb(colorHex, size, blur, opacity, animate);
                 mountBorder.IsHitTestVisible = false;
                 mountBorder.Child = orb;
@@ -282,10 +302,10 @@ private void HydratePendingOsControls()
             }
             case "LiquidWindowBar":
             {
-                string title = ResolveValue(GetAttribute(node, "Title", "Uvel Liquid"));
+                string title = ResolveValue(GetAttribute(node, "Title", "Uvel"));
                 string subtitle = ResolveValue(GetAttribute(node, "Subtitle", ""));
                 bool lights = !GetAttribute(node, "TrafficLights", "true").Equals("false", StringComparison.OrdinalIgnoreCase);
-                UvelLiquidWindowBar winBar = new UvelLiquidWindowBar(_engine, ctrlName, title, subtitle, lights);
+                UvelLiquidWindowBar winBar = new UvelLiquidWindowBar(_engine, ctrlName, title, subtitle, lights, _isLightTheme);
                 mountBorder.Child = winBar;
                 osControl = winBar;
                 break;
@@ -425,16 +445,18 @@ private void RegisterFromLogicalTree(FrameworkElement element)
             string title = GetAttribute(rootNode, "Title", GetAttribute(rootNode, "Name", "Uvel App"));
             string width = GetAttribute(rootNode, "Width", "800");
             string height = GetAttribute(rootNode, "Height", "600");
-            string theme = GetAttribute(rootNode, "Theme", "Dark").ToLower();
+            string theme = GetAttribute(rootNode, "Theme", "Light").ToLowerInvariant();
+            _isLightTheme = (theme != "dark");
+
             string explicitBg = ResolveValue(GetAttribute(rootNode, "Background", ""));
             string chromeless = GetAttribute(rootNode, "Chromeless", GetAttribute(rootNode, "WindowStyle", "")).ToLowerInvariant();
-            string windowRadius = GetAttribute(rootNode, "WindowCornerRadius", GetAttribute(rootNode, "CornerRadius", ""));
             bool isChromeless = chromeless == "true" || chromeless == "none" || chromeless == "apple" || chromeless == "liquid";
 
             string bgColor = !string.IsNullOrEmpty(explicitBg)
                 ? ConvertToSolidColor(explicitBg)
-                : (theme == "dark" ? "#090D18" : "#F5F5F7");
-            string fgColor = theme == "dark" ? "#FFFFFF" : "#000000";
+                : (_isLightTheme ? "#F6F8FB" : "#0B0F19");
+            string fgColor = _isLightTheme ? "#0F172A" : "#FFFFFF";
+            string outerBorder = _isLightTheme ? "#E2E8F0" : "#22FFFFFF";
             
             xaml.AppendLine("<Window");
             xaml.AppendLine("    xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"");
@@ -446,24 +468,13 @@ private void RegisterFromLogicalTree(FrameworkElement element)
             xaml.AppendLine("    SnapsToDevicePixels=\"True\"");
             xaml.AppendLine("    TextOptions.TextFormattingMode=\"Ideal\"");
             xaml.AppendLine("    TextOptions.TextRenderingMode=\"ClearType\"");
-            if (isChromeless)
-            {
-                xaml.AppendLine("    WindowStyle=\"None\"");
-                xaml.AppendLine("    AllowsTransparency=\"True\"");
-                xaml.AppendLine("    Background=\"Transparent\"");
-            }
-            else
-            {
-                xaml.AppendLine("    Background=\"" + bgColor + "\"");
-            }
+            xaml.AppendLine("    Background=\"" + bgColor + "\"");
             xaml.AppendLine("    Foreground=\"" + fgColor + "\"");
             xaml.AppendLine("    WindowStartupLocation=\"CenterScreen\">");
 
             if (isChromeless)
             {
-                string rad = string.IsNullOrEmpty(windowRadius) ? "26" : windowRadius;
-                xaml.AppendLine("  <Border Margin=\"14\" CornerRadius=\"" + EscapeXml(rad) + "\" Background=\"" + bgColor + "\" BorderBrush=\"#40FFFFFF\" BorderThickness=\"1\" ClipToBounds=\"True\">");
-                xaml.AppendLine("    <Border.Effect><DropShadowEffect Color=\"#000000\" BlurRadius=\"32\" ShadowDepth=\"10\" Opacity=\"0.55\"/></Border.Effect>");
+                xaml.AppendLine("  <Border Background=\"" + bgColor + "\" BorderBrush=\"" + outerBorder + "\" BorderThickness=\"1\" ClipToBounds=\"True\">");
             }
             
             // Convert UI content
@@ -622,14 +633,15 @@ private void ConvertElement(XmlNode node, StringBuilder xaml, int indent)
         }
     }
 
-    // Default foreground for text elements
+    // Default foreground for text elements (Theme-aware)
+    string defaultTextFg = _isLightTheme ? "#0F172A" : "#FFFFFF";
     if (elementName == "TextBlock" && !hasForeground)
     {
-        xaml.Append(" Foreground=\"#FFFFFF\"");
+        xaml.Append(" Foreground=\"" + defaultTextFg + "\"");
     }
     if (elementName == "Label" && !hasForeground)
     {
-        xaml.Append(" Foreground=\"#FFFFFF\"");
+        xaml.Append(" Foreground=\"" + defaultTextFg + "\"");
     }
 
     // Check children
@@ -972,10 +984,21 @@ private void ConvertCustomComponent(XmlNode node, StringBuilder xaml, int indent
                     {
                         XmlDocument fragDoc = new XmlDocument();
                         fragDoc.LoadXml("<Root>" + expandedXml + "</Root>");
+                        string compRow = GetParam(p, "Grid.Row", GetParam(p, "Row", ""));
+                        string compCol = GetParam(p, "Grid.Column", GetParam(p, "Column", GetParam(p, "Col", "")));
+                        string compRowSpan = GetParam(p, "Grid.RowSpan", GetParam(p, "RowSpan", ""));
+                        string compColSpan = GetParam(p, "Grid.ColumnSpan", GetParam(p, "ColumnSpan", GetParam(p, "ColSpan", "")));
+                        string compMargin = GetParam(p, "Margin", "");
                         foreach (XmlNode expandedChild in fragDoc.DocumentElement.ChildNodes)
                         {
                             if (expandedChild.NodeType == XmlNodeType.Element)
                             {
+                                XmlElement el = (XmlElement)expandedChild;
+                                if (!string.IsNullOrEmpty(compRow) && !el.HasAttribute("Grid.Row")) el.SetAttribute("Grid.Row", compRow);
+                                if (!string.IsNullOrEmpty(compCol) && !el.HasAttribute("Grid.Column")) el.SetAttribute("Grid.Column", compCol);
+                                if (!string.IsNullOrEmpty(compRowSpan) && !el.HasAttribute("Grid.RowSpan")) el.SetAttribute("Grid.RowSpan", compRowSpan);
+                                if (!string.IsNullOrEmpty(compColSpan) && !el.HasAttribute("Grid.ColumnSpan")) el.SetAttribute("Grid.ColumnSpan", compColSpan);
+                                if (!string.IsNullOrEmpty(compMargin) && !el.HasAttribute("Margin")) el.SetAttribute("Margin", compMargin);
                                 ConvertElement(expandedChild, xaml, indent);
                             }
                         }
@@ -1067,7 +1090,7 @@ private string BuildGridPlacementAttrs(Dictionary<string, string> p)
 }
 
 // ═══════════════════════════════════════════════════════════
-// STAT CARD - Apple iOS 27 Refractive Liquid Glass Metric Card
+// STAT CARD - Clean Lightweight Apple iOS 27 Metric Card
 // ═══════════════════════════════════════════════════════════
 private void GenerateStatCard(StringBuilder xaml, Dictionary<string, string> p, int indent)
 {
@@ -1077,59 +1100,52 @@ private void GenerateStatCard(StringBuilder xaml, Dictionary<string, string> p, 
     string value = GetParam(p, "Value", "0");
     string label = GetParam(p, "Label", "Metric");
     string trend = GetParam(p, "Trend", GetParam(p, "Delta", ""));
-    string accentColor = ConvertToSolidColor(GetParam(p, "AccentColor", "#38BDF8"));
+    string accentColor = ConvertToSolidColor(GetParam(p, "AccentColor", "#007AFF"));
     string name = GetParam(p, "Name", "");
     string margin = GetParam(p, "Margin", "0");
 
+    string cardBg = _isLightTheme ? "#FFFFFF" : "#18FFFFFF";
+    string cardBorder = _isLightTheme ? "#E2E8F0" : "#34FFFFFF";
+    string valueFg = _isLightTheme ? "#0F172A" : "#FFFFFF";
+    string labelFg = _isLightTheme ? "#64748B" : "#B8CBD5E1";
     string iconBg = GetAccentBackground(accentColor);
+    string trendBg = _isLightTheme ? "#ECFDF5" : "#1E34C759";
+    string trendBorder = _isLightTheme ? "#A7F3D0" : "#4434C759";
+    string trendFg = _isLightTheme ? "#059669" : "#6EE7B7";
 
     xaml.AppendLine(ind + "<Border" + BuildGridPlacementAttrs(p) +
         (!string.IsNullOrEmpty(margin) && margin != "0" ? " Margin=\"" + EscapeXml(margin) + "\"" : "") +
-        " CornerRadius=\"22\" Padding=\"18\" BorderThickness=\"1\">");
-    xaml.AppendLine(ind + "    <Border.Background>");
-    xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"1,1\">");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#26FFFFFF\" Offset=\"0.0\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#12FFFFFF\" Offset=\"0.55\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#0AFFFFFF\" Offset=\"1.0\"/>");
-    xaml.AppendLine(ind + "        </LinearGradientBrush>");
-    xaml.AppendLine(ind + "    </Border.Background>");
-    xaml.AppendLine(ind + "    <Border.BorderBrush>");
-    xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0.8,1\">");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#68FFFFFF\" Offset=\"0.0\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#18FFFFFF\" Offset=\"0.5\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#2494A3B8\" Offset=\"1.0\"/>");
-    xaml.AppendLine(ind + "        </LinearGradientBrush>");
-    xaml.AppendLine(ind + "    </Border.BorderBrush>");
+        " CornerRadius=\"18\" Padding=\"18,16\" Background=\"" + cardBg + "\" BorderBrush=\"" + cardBorder + "\" BorderThickness=\"1\">");
     xaml.AppendLine(ind + "    <StackPanel>");
     xaml.AppendLine(ind + "        <Grid>");
-    xaml.AppendLine(ind + "            <Border Width=\"36\" Height=\"36\" CornerRadius=\"12\" Background=\"" + iconBg + "\" BorderBrush=\"#40FFFFFF\" BorderThickness=\"1\" HorizontalAlignment=\"Left\">");
-    xaml.AppendLine(ind + "                <TextBlock Text=\"" + EscapeXml(icon) + "\" FontSize=\"16\" Foreground=\"" + accentColor + "\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\"/>");
+    xaml.AppendLine(ind + "            <Border Width=\"34\" Height=\"34\" CornerRadius=\"10\" Background=\"" + iconBg + "\" HorizontalAlignment=\"Left\">");
+    xaml.AppendLine(ind + "                <TextBlock Text=\"" + EscapeXml(icon) + "\" FontSize=\"15\" Foreground=\"" + accentColor + "\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\"/>");
     xaml.AppendLine(ind + "            </Border>");
     if (!string.IsNullOrEmpty(trend))
     {
-        xaml.AppendLine(ind + "            <Border CornerRadius=\"10\" Background=\"#1E34C759\" BorderBrush=\"#4434C759\" BorderThickness=\"1\" Padding=\"8,3\" HorizontalAlignment=\"Right\" VerticalAlignment=\"Center\">");
-        xaml.AppendLine(ind + "                <TextBlock Text=\"" + EscapeXml(trend) + "\" FontSize=\"11\" FontWeight=\"SemiBold\" Foreground=\"#6EE7B7\"/>");
+        xaml.AppendLine(ind + "            <Border CornerRadius=\"9\" Background=\"" + trendBg + "\" BorderBrush=\"" + trendBorder + "\" BorderThickness=\"1\" Padding=\"8,2\" HorizontalAlignment=\"Right\" VerticalAlignment=\"Center\">");
+        xaml.AppendLine(ind + "                <TextBlock Text=\"" + EscapeXml(trend) + "\" FontSize=\"11\" FontWeight=\"SemiBold\" Foreground=\"" + trendFg + "\"/>");
         xaml.AppendLine(ind + "            </Border>");
     }
     xaml.AppendLine(ind + "        </Grid>");
     xaml.AppendLine(ind + "        <TextBlock" + (!string.IsNullOrEmpty(name) ? " Name=\"" + name + "\"" : "") +
-                    " Text=\"" + EscapeXml(value) + "\" FontSize=\"26\" FontWeight=\"Bold\" Foreground=\"#FFFFFF\" Margin=\"0,14,0,3\"/>");
-    xaml.AppendLine(ind + "        <TextBlock Text=\"" + EscapeXml(label) + "\" FontSize=\"12.5\" Foreground=\"#B8CBD5E1\"/>");
+                    " Text=\"" + EscapeXml(value) + "\" FontSize=\"24\" FontWeight=\"Bold\" Foreground=\"" + valueFg + "\" Margin=\"0,12,0,2\"/>");
+    xaml.AppendLine(ind + "        <TextBlock Text=\"" + EscapeXml(label) + "\" FontSize=\"12.5\" Foreground=\"" + labelFg + "\"/>");
     xaml.AppendLine(ind + "    </StackPanel>");
     xaml.AppendLine(ind + "</Border>");
 }
 /// <summary>
-/// Accent rang uchun yarim-shaffof liquid background yaratish
+/// Accent rang uchun toza soft background yaratish
 /// </summary>
 private string GetAccentBackground(string accentColor)
 {
-    if (string.IsNullOrEmpty(accentColor)) return "#28FFFFFF";
-    Color c = UvelLiquidUI.ParseColor(accentColor, Color.FromRgb(56, 189, 248));
-    return string.Format("#38{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+    if (string.IsNullOrEmpty(accentColor)) return _isLightTheme ? "#F1F5F9" : "#28FFFFFF";
+    Color c = UvelLiquidUI.ParseColor(accentColor, Color.FromRgb(0, 122, 255));
+    return string.Format(_isLightTheme ? "#1E{0:X2}{1:X2}{2:X2}" : "#38{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
 }
 
 // ═══════════════════════════════════════════════════════════
-// ACTION CARD - Apple iOS 27 Refractive List Row Card
+// ACTION CARD - Clean Apple iOS 27 Settings / List Row Card
 // ═══════════════════════════════════════════════════════════
 private void GenerateActionCard(StringBuilder xaml, Dictionary<string, string> p, int indent)
 {
@@ -1139,27 +1155,21 @@ private void GenerateActionCard(StringBuilder xaml, Dictionary<string, string> p
     string title = GetParam(p, "Title", "");
     string subtitle = GetParam(p, "Subtitle", "");
     string badge = GetParam(p, "Badge", GetParam(p, "Value", ""));
-    string accentColor = ConvertToSolidColor(GetParam(p, "AccentColor", "#38BDF8"));
+    string accentColor = ConvertToSolidColor(GetParam(p, "AccentColor", "#007AFF"));
     string name = GetParam(p, "Name", "");
     string margin = GetParam(p, "Margin", "0,0,0,8");
 
+    string rowBg = _isLightTheme ? "#F8FAFC" : "#16FFFFFF";
+    string rowBorder = _isLightTheme ? "#E2E8F0" : "#28FFFFFF";
+    string titleFg = _isLightTheme ? "#0F172A" : "#FFFFFF";
+    string subFg = _isLightTheme ? "#64748B" : "#B0CBD5E1";
+    string badgeFg = _isLightTheme ? "#475569" : "#94A3B8";
+    string chevFg = _isLightTheme ? "#94A3B8" : "#80FFFFFF";
     string iconBg = GetAccentBackground(accentColor);
 
     xaml.AppendLine(ind + "<Border" + (!string.IsNullOrEmpty(name) ? " Name=\"" + name + "\"" : "") +
                     BuildGridPlacementAttrs(p) +
-                    " CornerRadius=\"18\" Padding=\"14,12\" Margin=\"" + EscapeXml(margin) + "\" BorderThickness=\"1\" Cursor=\"Hand\">");
-    xaml.AppendLine(ind + "    <Border.Background>");
-    xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"1,1\">");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#20FFFFFF\" Offset=\"0.0\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#0DFFFFFF\" Offset=\"1.0\"/>");
-    xaml.AppendLine(ind + "        </LinearGradientBrush>");
-    xaml.AppendLine(ind + "    </Border.Background>");
-    xaml.AppendLine(ind + "    <Border.BorderBrush>");
-    xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0.8,1\">");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#50FFFFFF\" Offset=\"0.0\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#16FFFFFF\" Offset=\"1.0\"/>");
-    xaml.AppendLine(ind + "        </LinearGradientBrush>");
-    xaml.AppendLine(ind + "    </Border.BorderBrush>");
+                    " CornerRadius=\"14\" Padding=\"14,11\" Margin=\"" + EscapeXml(margin) + "\" Background=\"" + rowBg + "\" BorderBrush=\"" + rowBorder + "\" BorderThickness=\"1\" Cursor=\"Hand\">");
     xaml.AppendLine(ind + "    <Grid>");
     xaml.AppendLine(ind + "        <Grid.ColumnDefinitions>");
     xaml.AppendLine(ind + "            <ColumnDefinition Width=\"Auto\"/>");
@@ -1169,27 +1179,27 @@ private void GenerateActionCard(StringBuilder xaml, Dictionary<string, string> p
     
     if (!string.IsNullOrEmpty(icon))
     {
-        xaml.AppendLine(ind + "        <Border Grid.Column=\"0\" Width=\"42\" Height=\"42\" CornerRadius=\"13\"");
-        xaml.AppendLine(ind + "                Background=\"" + iconBg + "\" BorderBrush=\"#38FFFFFF\" BorderThickness=\"1\" VerticalAlignment=\"Center\">");
-        xaml.AppendLine(ind + "            <TextBlock Text=\"" + EscapeXml(icon) + "\" FontSize=\"18\" Foreground=\"" + accentColor + "\"");
+        xaml.AppendLine(ind + "        <Border Grid.Column=\"0\" Width=\"38\" Height=\"38\" CornerRadius=\"11\"");
+        xaml.AppendLine(ind + "                Background=\"" + iconBg + "\" VerticalAlignment=\"Center\">");
+        xaml.AppendLine(ind + "            <TextBlock Text=\"" + EscapeXml(icon) + "\" FontSize=\"16\" Foreground=\"" + accentColor + "\"");
         xaml.AppendLine(ind + "                       HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\"/>");
         xaml.AppendLine(ind + "        </Border>");
     }
     
-    xaml.AppendLine(ind + "        <StackPanel Grid.Column=\"1\" VerticalAlignment=\"Center\" Margin=\"14,0,0,0\">");
-    xaml.AppendLine(ind + "            <TextBlock Text=\"" + EscapeXml(title) + "\" FontSize=\"14.5\" FontWeight=\"SemiBold\" Foreground=\"#FFFFFF\"/>");
+    xaml.AppendLine(ind + "        <StackPanel Grid.Column=\"1\" VerticalAlignment=\"Center\" Margin=\"12,0,0,0\">");
+    xaml.AppendLine(ind + "            <TextBlock Text=\"" + EscapeXml(title) + "\" FontSize=\"13.5\" FontWeight=\"SemiBold\" Foreground=\"" + titleFg + "\"/>");
     if (!string.IsNullOrEmpty(subtitle))
     {
-        xaml.AppendLine(ind + "            <TextBlock Text=\"" + EscapeXml(subtitle) + "\" FontSize=\"12\" Foreground=\"#B0CBD5E1\" Margin=\"0,2,0,0\"/>");
+        xaml.AppendLine(ind + "            <TextBlock Text=\"" + EscapeXml(subtitle) + "\" FontSize=\"11.5\" Foreground=\"" + subFg + "\" Margin=\"0,2,0,0\"/>");
     }
     xaml.AppendLine(ind + "        </StackPanel>");
     
     xaml.AppendLine(ind + "        <StackPanel Grid.Column=\"2\" Orientation=\"Horizontal\" VerticalAlignment=\"Center\">");
     if (!string.IsNullOrEmpty(badge))
     {
-        xaml.AppendLine(ind + "            <TextBlock Text=\"" + EscapeXml(badge) + "\" FontSize=\"12.5\" Foreground=\"#94A3B8\" VerticalAlignment=\"Center\" Margin=\"0,0,8,0\"/>");
+        xaml.AppendLine(ind + "            <TextBlock Text=\"" + EscapeXml(badge) + "\" FontSize=\"12\" FontWeight=\"Medium\" Foreground=\"" + badgeFg + "\" VerticalAlignment=\"Center\" Margin=\"0,0,8,0\"/>");
     }
-    xaml.AppendLine(ind + "            <TextBlock Text=\"›\" FontSize=\"20\" Foreground=\"#80FFFFFF\" VerticalAlignment=\"Center\"/>");
+    xaml.AppendLine(ind + "            <TextBlock Text=\"›\" FontSize=\"18\" Foreground=\"" + chevFg + "\" VerticalAlignment=\"Center\"/>");
     xaml.AppendLine(ind + "        </StackPanel>");
     
     xaml.AppendLine(ind + "    </Grid>");
@@ -1197,67 +1207,33 @@ private void GenerateActionCard(StringBuilder xaml, Dictionary<string, string> p
 }
 
 // ═══════════════════════════════════════════════════════════
-// LIQUID GLASS CARD - Apple visionOS / iOS 27 Spatial Glass
+// LIQUID GLASS CARD - Clean Lightweight Apple Surface Card (Zero Heavy DropShadow)
 // ═══════════════════════════════════════════════════════════
 private void GenerateGlassCard(StringBuilder xaml, Dictionary<string, string> p, XmlNode node, int indent)
 {
     string ind = new string(' ', indent * 4);
     
     string explicitBg = GetParam(p, "Background", "");
-    string tint = GetParam(p, "Tint", "");
-    string cornerRadius = GetParam(p, "CornerRadius", "26");
+    string cornerRadius = GetParam(p, "CornerRadius", "20");
     string explicitBorder = GetParam(p, "BorderColor", GetParam(p, "BorderBrush", ""));
-    string padding = GetParam(p, "Padding", "22");
+    string padding = GetParam(p, "Padding", "20");
     string margin = GetParam(p, "Margin", "0");
-    string shadow = GetParam(p, "Shadow", "true").ToLowerInvariant();
     string name = GetParam(p, "Name", "");
     if (string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(GetParam(p, "onClick", "")))
         name = StableAutoName(node, "glasscard");
 
-    Color tintCol = !string.IsNullOrEmpty(tint)
-        ? UvelLiquidUI.ParseColor(tint, Colors.White)
-        : Colors.White;
-
-    string gradTop = string.Format("#2E{0:X2}{1:X2}{2:X2}", tintCol.R, tintCol.G, tintCol.B);
-    string gradMid = string.Format("#15{0:X2}{1:X2}{2:X2}", tintCol.R, tintCol.G, tintCol.B);
-    string gradBot = string.Format("#0B{0:X2}{1:X2}{2:X2}", tintCol.R, tintCol.G, tintCol.B);
+    string defaultBg = _isLightTheme ? "#FFFFFF" : "#18FFFFFF";
+    string defaultBorder = _isLightTheme ? "#E2E8F0" : "#30FFFFFF";
+    string finalBg = !string.IsNullOrEmpty(explicitBg) ? ConvertToSolidColor(explicitBg) : defaultBg;
+    string finalBorder = !string.IsNullOrEmpty(explicitBorder) ? ConvertToSolidColor(explicitBorder) : defaultBorder;
 
     xaml.AppendLine(ind + "<Border" + (!string.IsNullOrEmpty(name) ? " Name=\"" + name + "\"" : "") +
                     BuildGridPlacementAttrs(p) +
                     " CornerRadius=\"" + EscapeXml(cornerRadius) + "\"" +
-                    (!string.IsNullOrEmpty(explicitBg) ? " Background=\"" + ConvertToSolidColor(explicitBg) + "\"" : "") +
-                    (!string.IsNullOrEmpty(explicitBorder) ? " BorderBrush=\"" + ConvertToSolidColor(explicitBorder) + "\"" : "") +
+                    " Background=\"" + finalBg + "\"" +
+                    " BorderBrush=\"" + finalBorder + "\"" +
                     " BorderThickness=\"1\" Padding=\"" + EscapeXml(padding) + "\"" +
                     (!string.IsNullOrEmpty(margin) && margin != "0" ? " Margin=\"" + EscapeXml(margin) + "\"" : "") + ">");
-
-    if (string.IsNullOrEmpty(explicitBg))
-    {
-        xaml.AppendLine(ind + "    <Border.Background>");
-        xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"1,1\">");
-        xaml.AppendLine(ind + "            <GradientStop Color=\"" + gradTop + "\" Offset=\"0.0\"/>");
-        xaml.AppendLine(ind + "            <GradientStop Color=\"" + gradMid + "\" Offset=\"0.52\"/>");
-        xaml.AppendLine(ind + "            <GradientStop Color=\"" + gradBot + "\" Offset=\"1.0\"/>");
-        xaml.AppendLine(ind + "        </LinearGradientBrush>");
-        xaml.AppendLine(ind + "    </Border.Background>");
-    }
-
-    if (string.IsNullOrEmpty(explicitBorder))
-    {
-        xaml.AppendLine(ind + "    <Border.BorderBrush>");
-        xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0.85,1\">");
-        xaml.AppendLine(ind + "            <GradientStop Color=\"#72FFFFFF\" Offset=\"0.0\"/>");
-        xaml.AppendLine(ind + "            <GradientStop Color=\"#22FFFFFF\" Offset=\"0.45\"/>");
-        xaml.AppendLine(ind + "            <GradientStop Color=\"#2894A3B8\" Offset=\"1.0\"/>");
-        xaml.AppendLine(ind + "        </LinearGradientBrush>");
-        xaml.AppendLine(ind + "    </Border.BorderBrush>");
-    }
-
-    if (shadow != "false" && shadow != "none")
-    {
-        xaml.AppendLine(ind + "    <Border.Effect>");
-        xaml.AppendLine(ind + "        <DropShadowEffect Color=\"#020612\" BlurRadius=\"28\" ShadowDepth=\"10\" Direction=\"270\" Opacity=\"0.38\"/>");
-        xaml.AppendLine(ind + "    </Border.Effect>");
-    }
     
     if (node != null)
     {
@@ -1274,37 +1250,27 @@ private void GenerateGlassCard(StringBuilder xaml, Dictionary<string, string> p,
 }
 
 // ═══════════════════════════════════════════════════════════
-// LIQUID DOCK - Floating iOS 27 / macOS Refractive Capsule Bar
+// LIQUID DOCK - Clean Floating Apple Capsule Bar (Zero Heavy Blur)
 // ═══════════════════════════════════════════════════════════
 private void GenerateLiquidDock(StringBuilder xaml, Dictionary<string, string> p, XmlNode node, int indent)
 {
     string ind = new string(' ', indent * 4);
-    string padding = GetParam(p, "Padding", "14,10");
-    string margin = GetParam(p, "Margin", "0,0,0,16");
-    string radius = GetParam(p, "CornerRadius", "32");
+    string padding = GetParam(p, "Padding", "10,8");
+    string margin = GetParam(p, "Margin", "0");
+    string radius = GetParam(p, "CornerRadius", "26");
     string name = GetParam(p, "Name", "");
+
+    string dockBg = _isLightTheme ? "#FFFFFF" : "#241E293B";
+    string dockBorder = _isLightTheme ? "#CBD5E1" : "#44FFFFFF";
 
     xaml.AppendLine(ind + "<Border" + (!string.IsNullOrEmpty(name) ? " Name=\"" + name + "\"" : "") +
                     BuildGridPlacementAttrs(p) +
                     " HorizontalAlignment=\"" + EscapeXml(GetParam(p, "HorizontalAlignment", "Center")) + "\"" +
-                    " VerticalAlignment=\"" + EscapeXml(GetParam(p, "VerticalAlignment", "Bottom")) + "\"" +
+                    " VerticalAlignment=\"" + EscapeXml(GetParam(p, "VerticalAlignment", "Center")) + "\"" +
                     " CornerRadius=\"" + EscapeXml(radius) + "\" Padding=\"" + EscapeXml(padding) + "\"" +
-                    " Margin=\"" + EscapeXml(margin) + "\" BorderThickness=\"1\">");
-    xaml.AppendLine(ind + "    <Border.Background>");
-    xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0,1\">");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#36FFFFFF\" Offset=\"0.0\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#1C0F172A\" Offset=\"1.0\"/>");
-    xaml.AppendLine(ind + "        </LinearGradientBrush>");
-    xaml.AppendLine(ind + "    </Border.Background>");
-    xaml.AppendLine(ind + "    <Border.BorderBrush>");
-    xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0.7,1\">");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#82FFFFFF\" Offset=\"0.0\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#24FFFFFF\" Offset=\"1.0\"/>");
-    xaml.AppendLine(ind + "        </LinearGradientBrush>");
-    xaml.AppendLine(ind + "    </Border.BorderBrush>");
-    xaml.AppendLine(ind + "    <Border.Effect>");
-    xaml.AppendLine(ind + "        <DropShadowEffect Color=\"#000000\" BlurRadius=\"36\" ShadowDepth=\"14\" Opacity=\"0.55\"/>");
-    xaml.AppendLine(ind + "    </Border.Effect>");
+                    " Background=\"" + dockBg + "\" BorderBrush=\"" + dockBorder + "\"" +
+                    (!string.IsNullOrEmpty(margin) && margin != "0" ? " Margin=\"" + EscapeXml(margin) + "\"" : "") +
+                    " BorderThickness=\"1\">");
     xaml.AppendLine(ind + "    <StackPanel Orientation=\"Horizontal\" VerticalAlignment=\"Center\">");
 
     if (node != null)
@@ -1323,7 +1289,7 @@ private void GenerateLiquidDock(StringBuilder xaml, Dictionary<string, string> p
 }
 
 // ═══════════════════════════════════════════════════════════
-// LIQUID PILL / GLASS BUTTON - Tactile Refractive Capsule
+// LIQUID PILL / GLASS BUTTON - Crisp Apple Pill Button
 // ═══════════════════════════════════════════════════════════
 private void GenerateGlassButton(StringBuilder xaml, Dictionary<string, string> p, XmlNode node, int indent)
 {
@@ -1331,10 +1297,11 @@ private void GenerateGlassButton(StringBuilder xaml, Dictionary<string, string> 
     
     string icon = GetParam(p, "Icon", "");
     string text = GetParam(p, "Text", GetParam(p, "Content", node != null ? node.InnerText.Trim() : ""));
-    string accentColor = GetParam(p, "AccentColor", GetParam(p, "Tint", "#38BDF8"));
+    string accentColor = GetParam(p, "AccentColor", GetParam(p, "Tint", ""));
+    string variant = GetParam(p, "Variant", "").ToLowerInvariant();
     string size = GetParam(p, "Size", "");
-    string cornerRadius = GetParam(p, "CornerRadius", "22");
-    string padding = GetParam(p, "Padding", !string.IsNullOrEmpty(text) ? "18,10" : "0");
+    string cornerRadius = GetParam(p, "CornerRadius", "18");
+    string padding = GetParam(p, "Padding", !string.IsNullOrEmpty(text) ? "16,9" : "0");
     string margin = GetParam(p, "Margin", "0");
     string name = GetParam(p, "Name", "");
     if (string.IsNullOrEmpty(name) && node != null && !string.IsNullOrEmpty(GetParam(p, "onClick", "")))
@@ -1343,10 +1310,40 @@ private void GenerateGlassButton(StringBuilder xaml, Dictionary<string, string> 
         name = StableAutoName(node, normalized);
     }
 
-    Color c = UvelLiquidUI.ParseColor(accentColor, Color.FromRgb(56, 189, 248));
-    string topStop = string.Format("#64{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
-    string botStop = string.Format("#2E{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
-    string rimStop = string.Format("#90{0:X2}{1:X2}{2:X2}", Math.Min(255, c.R + 50), Math.Min(255, c.G + 50), Math.Min(255, c.B + 50));
+    bool isSolidPrimary = (variant == "primary" || variant == "solid");
+    Color c = UvelLiquidUI.ParseColor(string.IsNullOrEmpty(accentColor) ? "#007AFF" : accentColor, Color.FromRgb(0, 122, 255));
+
+    string btnBg;
+    string btnBorder;
+    string btnFg;
+
+    if (isSolidPrimary)
+    {
+        btnBg = string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+        btnBorder = btnBg;
+        btnFg = "#FFFFFF";
+    }
+    else if (_isLightTheme)
+    {
+        if (!string.IsNullOrEmpty(accentColor))
+        {
+            btnBg = string.Format("#16{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+            btnBorder = string.Format("#38{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+            btnFg = string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+        }
+        else
+        {
+            btnBg = "#F1F5F9";
+            btnBorder = "#E2E8F0";
+            btnFg = "#0F172A";
+        }
+    }
+    else
+    {
+        btnBg = string.Format("#44{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+        btnBorder = string.Format("#78{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+        btnFg = "#FFFFFF";
+    }
 
     double sizeVal = 40;
     double.TryParse(string.IsNullOrEmpty(size) ? "40" : size, out sizeVal);
@@ -1359,37 +1356,24 @@ private void GenerateGlassButton(StringBuilder xaml, Dictionary<string, string> 
         xaml.Append(" Padding=\"" + EscapeXml(padding) + "\"");
     if (!string.IsNullOrEmpty(margin) && margin != "0")
         xaml.Append(" Margin=\"" + EscapeXml(margin) + "\"");
-    xaml.AppendLine(" CornerRadius=\"" + EscapeXml(cornerRadius) + "\" BorderThickness=\"1\" Cursor=\"Hand\">");
-
-    xaml.AppendLine(ind + "    <Border.Background>");
-    xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"1,1\">");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"" + topStop + "\" Offset=\"0.0\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"" + botStop + "\" Offset=\"1.0\"/>");
-    xaml.AppendLine(ind + "        </LinearGradientBrush>");
-    xaml.AppendLine(ind + "    </Border.Background>");
-    xaml.AppendLine(ind + "    <Border.BorderBrush>");
-    xaml.AppendLine(ind + "        <LinearGradientBrush StartPoint=\"0,0\" EndPoint=\"0.8,1\">");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"#88FFFFFF\" Offset=\"0.0\"/>");
-    xaml.AppendLine(ind + "            <GradientStop Color=\"" + rimStop + "\" Offset=\"1.0\"/>");
-    xaml.AppendLine(ind + "        </LinearGradientBrush>");
-    xaml.AppendLine(ind + "    </Border.BorderBrush>");
+    xaml.AppendLine(" CornerRadius=\"" + EscapeXml(cornerRadius) + "\" Background=\"" + btnBg + "\" BorderBrush=\"" + btnBorder + "\" BorderThickness=\"1\" Cursor=\"Hand\">");
     
     if (!string.IsNullOrEmpty(icon) && !string.IsNullOrEmpty(text))
     {
         xaml.AppendLine(ind + "    <StackPanel Orientation=\"Horizontal\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\">");
-        xaml.AppendLine(ind + "        <TextBlock Text=\"" + EscapeXml(icon) + "\" FontSize=\"14\" Foreground=\"#FFFFFF\" VerticalAlignment=\"Center\" Margin=\"0,0,8,0\"/>");
-        xaml.AppendLine(ind + "        <TextBlock Text=\"" + EscapeXml(text) + "\" FontSize=\"13.5\" FontWeight=\"SemiBold\" Foreground=\"#FFFFFF\" VerticalAlignment=\"Center\"/>");
+        xaml.AppendLine(ind + "        <TextBlock Text=\"" + EscapeXml(icon) + "\" FontSize=\"13.5\" Foreground=\"" + btnFg + "\" VerticalAlignment=\"Center\" Margin=\"0,0,7,0\"/>");
+        xaml.AppendLine(ind + "        <TextBlock Text=\"" + EscapeXml(text) + "\" FontSize=\"13\" FontWeight=\"SemiBold\" Foreground=\"" + btnFg + "\" VerticalAlignment=\"Center\"/>");
         xaml.AppendLine(ind + "    </StackPanel>");
     }
     else if (!string.IsNullOrEmpty(icon))
     {
-        xaml.AppendLine(ind + "    <TextBlock Text=\"" + EscapeXml(icon) + "\" FontSize=\"" + (sizeVal * 0.44).ToString("F0") + "\" Foreground=\"#FFFFFF\"");
+        xaml.AppendLine(ind + "    <TextBlock Text=\"" + EscapeXml(icon) + "\" FontSize=\"" + (sizeVal * 0.44).ToString("F0") + "\" Foreground=\"" + btnFg + "\"");
         xaml.AppendLine(ind + "               HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\"/>");
     }
     else
     {
-        xaml.AppendLine(ind + "    <TextBlock Text=\"" + EscapeXml(text) + "\" Foreground=\"#FFFFFF\"");
-        xaml.AppendLine(ind + "               HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\" FontSize=\"13.5\" FontWeight=\"SemiBold\"/>");
+        xaml.AppendLine(ind + "    <TextBlock Text=\"" + EscapeXml(text) + "\" Foreground=\"" + btnFg + "\"");
+        xaml.AppendLine(ind + "               HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\" FontSize=\"13\" FontWeight=\"SemiBold\"/>");
     }
     
     xaml.AppendLine(ind + "</Border>");
@@ -2394,33 +2378,66 @@ private void ConvertButtonWithTemplate(XmlNode node, StringBuilder xaml, string 
         private void ConvertGridDefinitions(XmlNode node, StringBuilder xaml, string indentStr, string elementName)
         {
             xaml.AppendLine(indentStr + "<" + elementName + ">");
-            
-            string content = node.InnerText.Trim();
-            string[] parts = content.Split(',');
-            
-            if (elementName == "Grid.RowDefinitions")
+
+            bool hasChildElementDefs = false;
+            foreach (XmlNode child in node.ChildNodes)
             {
-                foreach (string part in parts)
+                if (child.NodeType != XmlNodeType.Element) continue;
+                if (child.Name == "RowDefinition" || child.Name == "ColumnDefinition")
                 {
-                    string height = part.Trim();
-                    if (!string.IsNullOrEmpty(height))
+                    hasChildElementDefs = true;
+                    if (elementName == "Grid.RowDefinitions")
                     {
-                        xaml.AppendLine(indentStr + "    <RowDefinition Height=\"" + ConvertGridLength(height) + "\" />");
+                        string h = GetAttribute(child, "Height", "*");
+                        string minH = GetAttribute(child, "MinHeight", "");
+                        string maxH = GetAttribute(child, "MaxHeight", "");
+                        xaml.Append(indentStr + "    <RowDefinition Height=\"" + ConvertGridLength(h) + "\"");
+                        if (!string.IsNullOrEmpty(minH)) xaml.Append(" MinHeight=\"" + EscapeXml(minH) + "\"");
+                        if (!string.IsNullOrEmpty(maxH)) xaml.Append(" MaxHeight=\"" + EscapeXml(maxH) + "\"");
+                        xaml.AppendLine(" />");
+                    }
+                    else
+                    {
+                        string w = GetAttribute(child, "Width", "*");
+                        string minW = GetAttribute(child, "MinWidth", "");
+                        string maxW = GetAttribute(child, "MaxWidth", "");
+                        xaml.Append(indentStr + "    <ColumnDefinition Width=\"" + ConvertGridLength(w) + "\"");
+                        if (!string.IsNullOrEmpty(minW)) xaml.Append(" MinWidth=\"" + EscapeXml(minW) + "\"");
+                        if (!string.IsNullOrEmpty(maxW)) xaml.Append(" MaxWidth=\"" + EscapeXml(maxW) + "\"");
+                        xaml.AppendLine(" />");
                     }
                 }
             }
-            else
+
+            if (!hasChildElementDefs)
             {
-                foreach (string part in parts)
+                string content = node.InnerText.Trim();
+                string[] parts = content.Split(',');
+
+                if (elementName == "Grid.RowDefinitions")
                 {
-                    string width = part.Trim();
-                    if (!string.IsNullOrEmpty(width))
+                    foreach (string part in parts)
                     {
-                        xaml.AppendLine(indentStr + "    <ColumnDefinition Width=\"" + ConvertGridLength(width) + "\" />");
+                        string height = part.Trim();
+                        if (!string.IsNullOrEmpty(height))
+                        {
+                            xaml.AppendLine(indentStr + "    <RowDefinition Height=\"" + ConvertGridLength(height) + "\" />");
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (string part in parts)
+                    {
+                        string width = part.Trim();
+                        if (!string.IsNullOrEmpty(width))
+                        {
+                            xaml.AppendLine(indentStr + "    <ColumnDefinition Width=\"" + ConvertGridLength(width) + "\" />");
+                        }
                     }
                 }
             }
-            
+
             xaml.AppendLine(indentStr + "</" + elementName + ">");
         }
         

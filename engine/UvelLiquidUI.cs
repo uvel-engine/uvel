@@ -6,17 +6,15 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace Uvel.WPF
 {
     /// <summary>
-    /// Uvel Liquid Glass Design System (Apple visionOS / iOS 27 Spatial Fluid Aesthetic).
-    /// Provides true refractive multi-stop glass materials, specular rim lighting,
-    /// spring-physics controls (DynamicIsland, LiquidToggle, LiquidSegment, LiquidOrb,
-    /// LiquidSlider, LiquidWindowBar, LiquidDock), and tactile press feedback.
+    /// Uvel Apple iOS 27 / macOS Spatial UI System — Ultra-Lightweight & Light/Dark Theme-Aware.
+    /// Zero software BlurEffect shaders, zero background idle timers, pure GPU vector gradients
+    /// and crisp tactile transforms for instant 120Hz responsiveness.
     /// </summary>
     public static class UvelLiquidUI
     {
@@ -58,7 +56,6 @@ namespace Uvel.WPF
                     {
                         byte first = Convert.ToByte(h.Substring(0, 2), 16);
                         byte last = Convert.ToByte(h.Substring(6, 2), 16);
-                        // Support both CSS #RRGGBBAA (e.g. #FFFFFF1A) and WPF #AARRGGBB (#1AFFFFFF)
                         if (last <= 0x80 && first > 0x80)
                         {
                             byte r = Convert.ToByte(h.Substring(0, 2), 16);
@@ -88,8 +85,21 @@ namespace Uvel.WPF
             }
         }
 
-        public static Brush CreateLiquidSurfaceBrush(Color tint, double opacity = 0.16)
+        public static Brush CreateLiquidSurfaceBrush(Color tint, double opacity = 0.16, bool isLight = true)
         {
+            if (isLight)
+            {
+                LinearGradientBrush lightBrush = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0, 0),
+                    EndPoint = new Point(1, 1)
+                };
+                lightBrush.GradientStops.Add(new GradientStop(Color.FromArgb(245, 255, 255, 255), 0.0));
+                lightBrush.GradientStops.Add(new GradientStop(Color.FromArgb(230, 248, 250, 252), 1.0));
+                lightBrush.Freeze();
+                return lightBrush;
+            }
+
             byte aTop = (byte)Math.Max(0, Math.Min(255, (int)(255 * Math.Min(1.0, opacity * 1.65))));
             byte aMid = (byte)Math.Max(0, Math.Min(255, (int)(255 * opacity)));
             byte aBot = (byte)Math.Max(0, Math.Min(255, (int)(255 * Math.Max(0.04, opacity * 0.72))));
@@ -108,11 +118,19 @@ namespace Uvel.WPF
                 (byte)(tint.R * 0.72),
                 (byte)(tint.G * 0.72),
                 (byte)(tint.B * 0.80)), 1.0));
+            lgb.Freeze();
             return lgb;
         }
 
-        public static Brush CreateSpecularRimBrush(double topAlpha = 0.46, double bottomAlpha = 0.10)
+        public static Brush CreateSpecularRimBrush(double topAlpha = 0.46, double bottomAlpha = 0.10, bool isLight = true)
         {
+            if (isLight)
+            {
+                SolidColorBrush crispBorder = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+                crispBorder.Freeze();
+                return crispBorder;
+            }
+
             byte hi = (byte)Math.Max(0, Math.Min(255, (int)(topAlpha * 255)));
             byte mid = (byte)Math.Max(0, Math.Min(255, (int)(topAlpha * 0.25 * 255)));
             byte lo = (byte)Math.Max(0, Math.Min(255, (int)(bottomAlpha * 255)));
@@ -125,25 +143,14 @@ namespace Uvel.WPF
             rim.GradientStops.Add(new GradientStop(Color.FromArgb(hi, 255, 255, 255), 0.0));
             rim.GradientStops.Add(new GradientStop(Color.FromArgb(mid, 255, 255, 255), 0.42));
             rim.GradientStops.Add(new GradientStop(Color.FromArgb(lo, 180, 210, 255), 1.0));
+            rim.Freeze();
             return rim;
         }
 
-        public static DropShadowEffect CreateSoftElevation(double blur = 32, double depth = 12, byte alpha = 95)
-        {
-            return new DropShadowEffect
-            {
-                Color = Color.FromRgb(2, 6, 18),
-                BlurRadius = blur,
-                ShadowDepth = depth,
-                Direction = 270,
-                Opacity = alpha / 255.0
-            };
-        }
-
         /// <summary>
-        /// Attaches Apple iOS 27 tactile spring scale + subtle hover lift to any interactive element.
+        /// Lightweight tactile press micro-interaction (pure GPU ScaleTransform, zero bitmap shaders).
         /// </summary>
-        public static void AttachSpringPress(FrameworkElement element, double hoverScale = 1.02, double pressScale = 0.965)
+        public static void AttachSpringPress(FrameworkElement element, double hoverScale = 1.012, double pressScale = 0.975)
         {
             if (element == null) return;
 
@@ -155,26 +162,25 @@ namespace Uvel.WPF
                 element.RenderTransformOrigin = new Point(0.5, 0.5);
             }
 
-            CubicEase springOut = new CubicEase { EasingMode = EasingMode.EaseOut };
-            BackEase bounceBack = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 };
+            CubicEase easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
 
             element.MouseEnter += delegate
             {
-                DoubleAnimation anim = new DoubleAnimation(hoverScale, TimeSpan.FromMilliseconds(180)) { EasingFunction = springOut };
+                DoubleAnimation anim = new DoubleAnimation(hoverScale, TimeSpan.FromMilliseconds(130)) { EasingFunction = easeOut };
                 st.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
                 st.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
             };
 
             element.MouseLeave += delegate
             {
-                DoubleAnimation anim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(240)) { EasingFunction = bounceBack };
+                DoubleAnimation anim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = easeOut };
                 st.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
                 st.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
             };
 
             element.PreviewMouseLeftButtonDown += delegate
             {
-                DoubleAnimation anim = new DoubleAnimation(pressScale, TimeSpan.FromMilliseconds(95)) { EasingFunction = springOut };
+                DoubleAnimation anim = new DoubleAnimation(pressScale, TimeSpan.FromMilliseconds(80)) { EasingFunction = easeOut };
                 st.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
                 st.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
             };
@@ -182,7 +188,7 @@ namespace Uvel.WPF
             element.PreviewMouseLeftButtonUp += delegate
             {
                 double target = element.IsMouseOver ? hoverScale : 1.0;
-                DoubleAnimation anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(260)) { EasingFunction = bounceBack };
+                DoubleAnimation anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(160)) { EasingFunction = easeOut };
                 st.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
                 st.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
             };
@@ -190,7 +196,7 @@ namespace Uvel.WPF
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // 1. AMBIENT LIQUID AURORA ORB (Breathing glowing blurred backdrop light)
+    // 1. ZERO-COST AMBIENT SOFT GLOW ORB (Pure Vector RadialGradient, NO BlurEffect!)
     // ═══════════════════════════════════════════════════════════════════════════
     public class UvelLiquidOrb : Canvas
     {
@@ -200,64 +206,30 @@ namespace Uvel.WPF
             Height = size;
             IsHitTestVisible = false;
 
+            // Smooth multi-stop radial falloff simulates optical diffusion at ZERO pixel-shader cost
             Color c = UvelLiquidUI.ParseColor(colorHex, Color.FromRgb(56, 189, 248));
+            double safeOpacity = Math.Max(0.02, Math.Min(0.45, opacity));
             RadialGradientBrush rgb = new RadialGradientBrush();
-            rgb.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Min(255, (int)(opacity * 255)), c.R, c.G, c.B), 0.0));
-            rgb.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Min(255, (int)(opacity * 130)), c.R, c.G, c.B), 0.55));
+            rgb.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(safeOpacity * 255), c.R, c.G, c.B), 0.0));
+            rgb.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(safeOpacity * 145), c.R, c.G, c.B), 0.38));
+            rgb.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(safeOpacity * 55), c.R, c.G, c.B), 0.70));
             rgb.GradientStops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 1.0));
+            rgb.Freeze();
 
             Ellipse orb = new Ellipse
             {
                 Width = size,
                 Height = size,
                 Fill = rgb,
-                Effect = new BlurEffect { Radius = Math.Max(20, blurRadius) },
-                RenderTransformOrigin = new Point(0.5, 0.5)
+                IsHitTestVisible = false
             };
 
-            TransformGroup tg = new TransformGroup();
-            ScaleTransform scale = new ScaleTransform(1.0, 1.0);
-            TranslateTransform translate = new TranslateTransform(0, 0);
-            tg.Children.Add(scale);
-            tg.Children.Add(translate);
-            orb.RenderTransform = tg;
-
             Children.Add(orb);
-
-            if (animate)
-            {
-                Loaded += delegate
-                {
-                    SineEase sine = new SineEase { EasingMode = EasingMode.EaseInOut };
-                    DoubleAnimation pulse = new DoubleAnimation(0.90, 1.14, TimeSpan.FromSeconds(5.2))
-                    {
-                        AutoReverse = true,
-                        RepeatBehavior = RepeatBehavior.Forever,
-                        EasingFunction = sine
-                    };
-                    DoubleAnimation driftX = new DoubleAnimation(-18, 22, TimeSpan.FromSeconds(6.8))
-                    {
-                        AutoReverse = true,
-                        RepeatBehavior = RepeatBehavior.Forever,
-                        EasingFunction = sine
-                    };
-                    DoubleAnimation driftY = new DoubleAnimation(-14, 16, TimeSpan.FromSeconds(5.9))
-                    {
-                        AutoReverse = true,
-                        RepeatBehavior = RepeatBehavior.Forever,
-                        EasingFunction = sine
-                    };
-                    scale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
-                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
-                    translate.BeginAnimation(TranslateTransform.XProperty, driftX);
-                    translate.BeginAnimation(TranslateTransform.YProperty, driftY);
-                };
-            }
         }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // 2. iOS 27 LIQUID SPRING TOGGLE SWITCH
+    // 2. iOS 27 SPRING TOGGLE SWITCH (Light & Dark Theme-Aware, Zero DropShadow)
     // ═══════════════════════════════════════════════════════════════════════════
     public class UvelLiquidToggle : Border
     {
@@ -266,6 +238,7 @@ namespace Uvel.WPF
         private readonly Border _thumb;
         private readonly TranslateTransform _thumbTranslate;
         private bool _isChecked;
+        private readonly bool _isLight;
         private readonly Color _activeColor;
 
         public string OnChangeHandler { get; set; }
@@ -277,9 +250,10 @@ namespace Uvel.WPF
             set { SetChecked(value, true, false); }
         }
 
-        public UvelLiquidToggle(WpfEngine engine, string controlName, bool initialChecked, string accentHex, string labelText)
+        public UvelLiquidToggle(WpfEngine engine, string controlName, bool initialChecked, string accentHex, string labelText, bool isLight = true)
         {
             _engine = engine;
+            _isLight = isLight;
             if (!string.IsNullOrEmpty(controlName)) Name = controlName;
             _activeColor = UvelLiquidUI.ParseColor(accentHex, Color.FromRgb(52, 199, 89)); // Apple iOS Green #34C759
             _isChecked = initialChecked;
@@ -297,8 +271,8 @@ namespace Uvel.WPF
                 TextBlock lbl = new TextBlock
                 {
                     Text = labelText,
-                    Foreground = new SolidColorBrush(Color.FromRgb(245, 247, 250)),
-                    FontSize = 14,
+                    Foreground = new SolidColorBrush(isLight ? Color.FromRgb(15, 23, 42) : Color.FromRgb(245, 247, 250)),
+                    FontSize = 13.5,
                     FontWeight = FontWeights.Medium,
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 14, 0)
@@ -309,16 +283,14 @@ namespace Uvel.WPF
 
             _track = new Border
             {
-                Width = 52,
-                Height = 30,
-                CornerRadius = new CornerRadius(15),
-                BorderThickness = new Thickness(1),
-                BorderBrush = UvelLiquidUI.CreateSpecularRimBrush(0.32, 0.10),
-                Padding = new Thickness(3),
+                Width = 48,
+                Height = 28,
+                CornerRadius = new CornerRadius(14),
+                Padding = new Thickness(2),
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            _thumbTranslate = new TranslateTransform(_isChecked ? 22 : 0, 0);
+            _thumbTranslate = new TranslateTransform(_isChecked ? 20 : 0, 0);
             _thumb = new Border
             {
                 Width = 24,
@@ -327,14 +299,9 @@ namespace Uvel.WPF
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
                 RenderTransform = _thumbTranslate,
-                Background = new LinearGradientBrush(Colors.White, Color.FromRgb(236, 242, 250), 90),
-                Effect = new DropShadowEffect
-                {
-                    Color = Colors.Black,
-                    BlurRadius = 8,
-                    ShadowDepth = 2,
-                    Opacity = 0.35
-                }
+                Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromArgb(28, 15, 23, 42)),
+                BorderThickness = new Thickness(1)
             };
 
             _track.Child = _thumb;
@@ -370,18 +337,18 @@ namespace Uvel.WPF
         private void ApplyVisualState(bool animate)
         {
             Color targetBg = _isChecked
-                ? Color.FromArgb(235, _activeColor.R, _activeColor.G, _activeColor.B)
-                : Color.FromArgb(65, 148, 163, 184);
+                ? _activeColor
+                : (_isLight ? Color.FromRgb(226, 232, 240) : Color.FromArgb(75, 148, 163, 184));
 
             _track.Background = new SolidColorBrush(targetBg);
 
-            double targetX = _isChecked ? 22 : 0;
+            double targetX = _isChecked ? 20 : 0;
             if (animate)
             {
-                BackEase spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.38 };
-                DoubleAnimation slide = new DoubleAnimation(targetX, TimeSpan.FromMilliseconds(240))
+                CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                DoubleAnimation slide = new DoubleAnimation(targetX, TimeSpan.FromMilliseconds(180))
                 {
-                    EasingFunction = spring
+                    EasingFunction = ease
                 };
                 _thumbTranslate.BeginAnimation(TranslateTransform.XProperty, slide);
             }
@@ -393,15 +360,16 @@ namespace Uvel.WPF
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // 3. iOS 27 SLIDING LIQUID PILL SEGMENTED CONTROL
+    // 3. iOS 27 SLIDING CAPSULE SEGMENTED CONTROL (Clean Crisp Pill, Zero Blur)
     // ═══════════════════════════════════════════════════════════════════════════
     public class UvelLiquidSegmented : Border
     {
         private readonly WpfEngine _engine;
         private readonly string[] _options;
         private readonly List<TextBlock> _labels = new List<TextBlock>();
-        private readonly Border _IndicatorPill;
+        private readonly Border _indicatorPill;
         private readonly TranslateTransform _pillTranslate;
+        private readonly bool _isLight;
         private int _selectedIndex;
 
         public string OnChangeHandler { get; set; }
@@ -418,9 +386,10 @@ namespace Uvel.WPF
             get { return (_selectedIndex >= 0 && _selectedIndex < _options.Length) ? _options[_selectedIndex] : ""; }
         }
 
-        public UvelLiquidSegmented(WpfEngine engine, string controlName, string optionsCsv, int initialIndex, string accentHex)
+        public UvelLiquidSegmented(WpfEngine engine, string controlName, string optionsCsv, int initialIndex, string accentHex, bool isLight = true)
         {
             _engine = engine;
+            _isLight = isLight;
             if (!string.IsNullOrEmpty(controlName)) Name = controlName;
 
             string[] raw = (optionsCsv ?? "Overview,Spatial,System").Split(new char[] { ',', '|' }, StringSplitOptions.RemoveEmptyEntries);
@@ -430,41 +399,45 @@ namespace Uvel.WPF
 
             _selectedIndex = Math.Max(0, Math.Min(_options.Length - 1, initialIndex));
 
-            Height = 40;
-            CornerRadius = new CornerRadius(20);
-            Padding = new Thickness(4);
-            Background = UvelLiquidUI.CreateLiquidSurfaceBrush(Color.FromRgb(255, 255, 255), 0.10);
-            BorderBrush = UvelLiquidUI.CreateSpecularRimBrush(0.38, 0.12);
+            Height = 38;
+            CornerRadius = new CornerRadius(19);
+            Padding = new Thickness(3);
+            Background = new SolidColorBrush(isLight ? Color.FromRgb(241, 245, 249) : Color.FromArgb(36, 255, 255, 255));
+            BorderBrush = new SolidColorBrush(isLight ? Color.FromRgb(226, 232, 240) : Color.FromArgb(45, 255, 255, 255));
             BorderThickness = new Thickness(1);
 
             Grid outer = new Grid();
 
-            // Sliding refractive capsule indicator
             Canvas indicatorLayer = new Canvas { IsHitTestVisible = false };
             _pillTranslate = new TranslateTransform(0, 0);
-            Color pillTint = string.IsNullOrWhiteSpace(accentHex)
-                ? Color.FromRgb(255, 255, 255)
-                : UvelLiquidUI.ParseColor(accentHex, Color.FromRgb(56, 189, 248));
 
-            _IndicatorPill = new Border
+            Brush pillBg;
+            Brush pillBorder;
+            if (isLight)
+            {
+                pillBg = Brushes.White;
+                pillBorder = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+            }
+            else
+            {
+                Color pillTint = string.IsNullOrWhiteSpace(accentHex)
+                    ? Colors.White
+                    : UvelLiquidUI.ParseColor(accentHex, Color.FromRgb(56, 189, 248));
+                pillBg = new SolidColorBrush(Color.FromArgb(68, pillTint.R, pillTint.G, pillTint.B));
+                pillBorder = new SolidColorBrush(Color.FromArgb(95, 255, 255, 255));
+            }
+
+            _indicatorPill = new Border
             {
                 CornerRadius = new CornerRadius(16),
-                Background = UvelLiquidUI.CreateLiquidSurfaceBrush(pillTint, string.IsNullOrWhiteSpace(accentHex) ? 0.24 : 0.42),
-                BorderBrush = UvelLiquidUI.CreateSpecularRimBrush(0.58, 0.18),
+                Background = pillBg,
+                BorderBrush = pillBorder,
                 BorderThickness = new Thickness(1),
-                RenderTransform = _pillTranslate,
-                Effect = new DropShadowEffect
-                {
-                    Color = Colors.Black,
-                    BlurRadius = 12,
-                    ShadowDepth = 2,
-                    Opacity = 0.28
-                }
+                RenderTransform = _pillTranslate
             };
-            indicatorLayer.Children.Add(_IndicatorPill);
+            indicatorLayer.Children.Add(_indicatorPill);
             outer.Children.Add(indicatorLayer);
 
-            // Interactive tab cells
             Grid cellsGrid = new Grid();
             for (int i = 0; i < _options.Length; i++)
             {
@@ -482,7 +455,7 @@ namespace Uvel.WPF
                     Text = _options[i],
                     FontSize = 13,
                     FontWeight = i == _selectedIndex ? FontWeights.SemiBold : FontWeights.Medium,
-                    Foreground = new SolidColorBrush(i == _selectedIndex ? Colors.White : Color.FromArgb(185, 226, 232, 240)),
+                    Foreground = GetTabTextBrush(i == _selectedIndex),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -503,6 +476,13 @@ namespace Uvel.WPF
             Loaded += delegate { SyncPillGeometry(false); PublishState(); };
         }
 
+        private Brush GetTabTextBrush(bool active)
+        {
+            if (_isLight)
+                return new SolidColorBrush(active ? Color.FromRgb(15, 23, 42) : Color.FromRgb(100, 116, 139));
+            return new SolidColorBrush(active ? Colors.White : Color.FromArgb(185, 226, 232, 240));
+        }
+
         public void SelectTab(int index, bool animate, bool invokeHandler)
         {
             if (index < 0 || index >= _options.Length) return;
@@ -511,7 +491,7 @@ namespace Uvel.WPF
             for (int i = 0; i < _labels.Count; i++)
             {
                 _labels[i].FontWeight = (i == _selectedIndex) ? FontWeights.SemiBold : FontWeights.Medium;
-                _labels[i].Foreground = new SolidColorBrush(i == _selectedIndex ? Colors.White : Color.FromArgb(180, 226, 232, 240));
+                _labels[i].Foreground = GetTabTextBrush(i == _selectedIndex);
             }
 
             SyncPillGeometry(animate);
@@ -523,19 +503,19 @@ namespace Uvel.WPF
 
         private void SyncPillGeometry(bool animate)
         {
-            double innerW = Math.Max(0, ActualWidth - 8);
-            double innerH = Math.Max(0, ActualHeight - 8);
+            double innerW = Math.Max(0, ActualWidth - 6);
+            double innerH = Math.Max(0, ActualHeight - 6);
             if (innerW <= 1 || _options.Length == 0) return;
 
             double segW = innerW / _options.Length;
-            _IndicatorPill.Width = segW;
-            _IndicatorPill.Height = innerH;
+            _indicatorPill.Width = segW;
+            _indicatorPill.Height = innerH;
 
             double targetX = _selectedIndex * segW;
             if (animate)
             {
                 CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-                DoubleAnimation slide = new DoubleAnimation(targetX, TimeSpan.FromMilliseconds(250))
+                DoubleAnimation slide = new DoubleAnimation(targetX, TimeSpan.FromMilliseconds(200))
                 {
                     EasingFunction = ease
                 };
@@ -564,7 +544,7 @@ namespace Uvel.WPF
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // 4. DYNAMIC ISLAND CAPSULE (Morphing Apple Live Activity & Toast Capsule)
+    // 4. DYNAMIC ISLAND CAPSULE (Crisp Apple Live Activity Pill, Zero Heavy Blur)
     // ═══════════════════════════════════════════════════════════════════════════
     public class UvelDynamicIsland : Border
     {
@@ -583,19 +563,18 @@ namespace Uvel.WPF
             _engine = engine;
             if (!string.IsNullOrEmpty(controlName)) Name = controlName;
 
-            Color accent = UvelLiquidUI.ParseColor(accentHex, Color.FromRgb(56, 189, 248));
+            Color accent = UvelLiquidUI.ParseColor(accentHex, Color.FromRgb(52, 199, 89));
 
-            Width = 230;
-            Height = 38;
-            CornerRadius = new CornerRadius(19);
+            Width = 224;
+            Height = 36;
+            CornerRadius = new CornerRadius(18);
             HorizontalAlignment = HorizontalAlignment.Center;
             VerticalAlignment = VerticalAlignment.Center;
-            Background = new LinearGradientBrush(Color.FromArgb(238, 8, 10, 18), Color.FromArgb(245, 4, 6, 12), 90);
-            BorderBrush = UvelLiquidUI.CreateSpecularRimBrush(0.42, 0.14);
+            Background = new SolidColorBrush(Color.FromRgb(15, 23, 42));
+            BorderBrush = new SolidColorBrush(Color.FromRgb(30, 41, 59));
             BorderThickness = new Thickness(1);
             Padding = new Thickness(14, 0, 14, 0);
             Cursor = Cursors.Hand;
-            Effect = UvelLiquidUI.CreateSoftElevation(24, 8, 120);
 
             Grid layout = new Grid();
             layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -605,7 +584,7 @@ namespace Uvel.WPF
             _iconBlock = new TextBlock
             {
                 Text = string.IsNullOrEmpty(icon) ? "✦" : icon,
-                FontSize = 14,
+                FontSize = 13,
                 Foreground = new SolidColorBrush(accent),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0)
@@ -616,7 +595,7 @@ namespace Uvel.WPF
             StackPanel textCol = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             _titleBlock = new TextBlock
             {
-                Text = string.IsNullOrEmpty(title) ? "Uvel Liquid OS" : title,
+                Text = string.IsNullOrEmpty(title) ? "Uvel OS Ready" : title,
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = Brushes.White,
@@ -624,9 +603,9 @@ namespace Uvel.WPF
             };
             _detailBlock = new TextBlock
             {
-                Text = detail ?? "Spatial fluid engine active · 120Hz",
+                Text = detail ?? "Clean lightweight engine active",
                 FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromArgb(190, 148, 163, 184)),
+                Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
                 Visibility = Visibility.Collapsed,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 2, 0, 0)
@@ -638,9 +617,9 @@ namespace Uvel.WPF
 
             _liveDot = new Border
             {
-                Width = 8,
-                Height = 8,
-                CornerRadius = new CornerRadius(4),
+                Width = 7,
+                Height = 7,
+                CornerRadius = new CornerRadius(3.5),
                 Background = new SolidColorBrush(accent),
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0)
@@ -659,7 +638,7 @@ namespace Uvel.WPF
             };
         }
 
-        public void ShowLiveActivity(string icon, string title, string detail, int autoCollapseMs = 3400)
+        public void ShowLiveActivity(string icon, string title, string detail, int autoCollapseMs = 3000)
         {
             if (!string.IsNullOrEmpty(icon)) _iconBlock.Text = icon;
             if (!string.IsNullOrEmpty(title)) _titleBlock.Text = title;
@@ -690,10 +669,10 @@ namespace Uvel.WPF
             _expanded = expand;
             _detailBlock.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
 
-            BackEase spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.28 };
-            DoubleAnimation wAnim = new DoubleAnimation(expand ? 380 : 230, TimeSpan.FromMilliseconds(310)) { EasingFunction = spring };
-            DoubleAnimation hAnim = new DoubleAnimation(expand ? 62 : 38, TimeSpan.FromMilliseconds(310)) { EasingFunction = spring };
-            CornerRadius = new CornerRadius(expand ? 28 : 19);
+            CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            DoubleAnimation wAnim = new DoubleAnimation(expand ? 360 : 224, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease };
+            DoubleAnimation hAnim = new DoubleAnimation(expand ? 56 : 36, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease };
+            CornerRadius = new CornerRadius(expand ? 24 : 18);
 
             BeginAnimation(WidthProperty, wAnim);
             BeginAnimation(HeightProperty, hAnim);
@@ -701,7 +680,7 @@ namespace Uvel.WPF
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // 5. iOS 27 THICK TACTILE LIQUID CAPSULE SLIDER (Volume / Brightness Bar)
+    // 5. iOS 27 TACTILE CAPSULE SLIDER (Light & Dark Theme-Aware, Immediate Readout)
     // ═══════════════════════════════════════════════════════════════════════════
     public class UvelLiquidSlider : Border
     {
@@ -722,7 +701,7 @@ namespace Uvel.WPF
             set { SetSliderValue(value, false); }
         }
 
-        public UvelLiquidSlider(WpfEngine engine, string controlName, double min, double max, double initialValue, string icon, string label, string accentHex)
+        public UvelLiquidSlider(WpfEngine engine, string controlName, double min, double max, double initialValue, string icon, string label, string accentHex, bool isLight = true)
         {
             _engine = engine;
             if (!string.IsNullOrEmpty(controlName)) Name = controlName;
@@ -730,39 +709,47 @@ namespace Uvel.WPF
             _max = max > min ? max : min + 100;
             _value = Math.Max(_min, Math.Min(_max, initialValue));
 
-            Color accent = UvelLiquidUI.ParseColor(accentHex, Color.FromRgb(255, 255, 255));
+            Color accent = UvelLiquidUI.ParseColor(accentHex, Color.FromRgb(0, 122, 255));
 
-            Height = 46;
-            CornerRadius = new CornerRadius(23);
-            Background = UvelLiquidUI.CreateLiquidSurfaceBrush(Color.FromRgb(255, 255, 255), 0.11);
-            BorderBrush = UvelLiquidUI.CreateSpecularRimBrush(0.36, 0.10);
+            Height = 42;
+            CornerRadius = new CornerRadius(21);
+            Background = new SolidColorBrush(isLight ? Color.FromRgb(241, 245, 249) : Color.FromArgb(32, 255, 255, 255));
+            BorderBrush = new SolidColorBrush(isLight ? Color.FromRgb(226, 232, 240) : Color.FromArgb(45, 255, 255, 255));
             BorderThickness = new Thickness(1);
             ClipToBounds = true;
             Cursor = Cursors.Hand;
 
             Grid root = new Grid();
 
+            Color fillStart = isLight
+                ? Color.FromArgb(52, accent.R, accent.G, accent.B)
+                : Color.FromArgb(185, accent.R, accent.G, accent.B);
+            Color fillEnd = isLight
+                ? Color.FromArgb(88, accent.R, accent.G, accent.B)
+                : Color.FromArgb(130, accent.R, accent.G, accent.B);
+
             _fillBar = new Border
             {
                 HorizontalAlignment = HorizontalAlignment.Left,
-                CornerRadius = new CornerRadius(22),
-                Background = new LinearGradientBrush(
-                    Color.FromArgb(205, accent.R, accent.G, accent.B),
-                    Color.FromArgb(145, accent.R, accent.G, accent.B),
-                    0.0)
+                CornerRadius = new CornerRadius(20),
+                Background = new LinearGradientBrush(fillStart, fillEnd, 0.0)
             };
             root.Children.Add(_fillBar);
 
-            Grid overlay = new Grid { Margin = new Thickness(16, 0, 16, 0), IsHitTestVisible = false };
+            Grid overlay = new Grid { Margin = new Thickness(15, 0, 15, 0), IsHitTestVisible = false };
             overlay.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             overlay.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             overlay.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+            Brush textFg = new SolidColorBrush(isLight ? Color.FromRgb(15, 23, 42) : Colors.White);
+            Brush iconFg = new SolidColorBrush(isLight ? accent : Colors.White);
+            Brush pctFg = new SolidColorBrush(isLight ? Color.FromRgb(71, 85, 105) : Color.FromArgb(230, 255, 255, 255));
+
             TextBlock iconTxt = new TextBlock
             {
                 Text = string.IsNullOrEmpty(icon) ? "☀" : icon,
-                FontSize = 15,
-                Foreground = Brushes.White,
+                FontSize = 14,
+                Foreground = iconFg,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 10, 0)
             };
@@ -773,8 +760,8 @@ namespace Uvel.WPF
             {
                 Text = label ?? "",
                 FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = Brushes.White,
+                FontWeight = FontWeights.Medium,
+                Foreground = textFg,
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(titleTxt, 1);
@@ -783,15 +770,19 @@ namespace Uvel.WPF
             _valueLabel = new TextBlock
             {
                 FontSize = 12.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = new SolidColorBrush(Color.FromArgb(230, 255, 255, 255)),
+                FontWeight = FontWeights.SemiBold,
+                Foreground = pctFg,
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(_valueLabel, 2);
-            overlay.Children.Add(_valueLabel);
+            overlay.Children.Add(titleTxt == null ? _valueLabel : _valueLabel);
 
             root.Children.Add(overlay);
             Child = root;
+
+            // Immediately set initial percentage text so it never displays 0% before layout
+            UpdateVisualFill();
+            PublishValue();
 
             SizeChanged += delegate { UpdateVisualFill(); };
             Loaded += delegate { UpdateVisualFill(); PublishValue(); };
@@ -841,7 +832,8 @@ namespace Uvel.WPF
         private void UpdateVisualFill()
         {
             double ratio = (_max > _min) ? (_value - _min) / (_max - _min) : 0;
-            _fillBar.Width = Math.Max(0, ActualWidth * ratio);
+            if (ActualWidth > 1)
+                _fillBar.Width = Math.Max(0, ActualWidth * ratio);
             int pct = (int)Math.Round(ratio * 100);
             _valueLabel.Text = pct.ToString(CultureInfo.InvariantCulture) + "%";
         }
@@ -858,22 +850,21 @@ namespace Uvel.WPF
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
-    // 6. APPLE CHROMELESS WINDOW BAR (Traffic Lights + DragMove + Dynamic Island Slot)
+    // 6. APPLE CHROMELESS WINDOW BAR (Traffic Lights + DragMove, Light/Dark Aware)
     // ═══════════════════════════════════════════════════════════════════════════
     public class UvelLiquidWindowBar : Border
     {
-        public UvelLiquidWindowBar(WpfEngine engine, string controlName, string title, string subtitle, bool showTrafficLights)
+        public UvelLiquidWindowBar(WpfEngine engine, string controlName, string title, string subtitle, bool showTrafficLights, bool isLight = true)
         {
             if (!string.IsNullOrEmpty(controlName)) Name = controlName;
 
-            Height = 52;
-            Padding = new Thickness(18, 0, 18, 0);
+            Height = 50;
+            Padding = new Thickness(20, 0, 20, 0);
             Background = Brushes.Transparent;
 
             Grid bar = new Grid();
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             if (showTrafficLights)
             {
@@ -881,7 +872,7 @@ namespace Uvel.WPF
                 {
                     Orientation = Orientation.Horizontal,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 0, 16, 0)
+                    Margin = new Thickness(0, 0, 14, 0)
                 };
 
                 lights.Children.Add(CreateTrafficDot(Color.FromRgb(255, 95, 87), "×", delegate(Window w) { if (w != null) w.Close(); }));
@@ -906,7 +897,7 @@ namespace Uvel.WPF
                 Text = title ?? "",
                 FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromArgb(235, 248, 250, 252)),
+                Foreground = new SolidColorBrush(isLight ? Color.FromRgb(15, 23, 42) : Color.FromRgb(248, 250, 252)),
                 VerticalAlignment = VerticalAlignment.Center
             });
             if (!string.IsNullOrEmpty(subtitle))
@@ -914,8 +905,8 @@ namespace Uvel.WPF
                 titleStack.Children.Add(new TextBlock
                 {
                     Text = "  ·  " + subtitle,
-                    FontSize = 12,
-                    Foreground = new SolidColorBrush(Color.FromArgb(145, 203, 213, 225)),
+                    FontSize = 12.5,
+                    Foreground = new SolidColorBrush(isLight ? Color.FromRgb(100, 116, 139) : Color.FromRgb(148, 163, 184)),
                     VerticalAlignment = VerticalAlignment.Center
                 });
             }
@@ -943,11 +934,11 @@ namespace Uvel.WPF
         {
             Border dot = new Border
             {
-                Width = 13,
-                Height = 13,
-                CornerRadius = new CornerRadius(6.5),
+                Width = 12,
+                Height = 12,
+                CornerRadius = new CornerRadius(6),
                 Background = new SolidColorBrush(fill),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(60, 0, 0, 0)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0)),
                 BorderThickness = new Thickness(0.5),
                 Margin = new Thickness(0, 0, 8, 0),
                 Cursor = Cursors.Hand
@@ -955,7 +946,7 @@ namespace Uvel.WPF
             TextBlock sym = new TextBlock
             {
                 Text = glyph,
-                FontSize = 9,
+                FontSize = 8.5,
                 FontWeight = FontWeights.Bold,
                 Foreground = new SolidColorBrush(Color.FromArgb(190, 25, 25, 25)),
                 HorizontalAlignment = HorizontalAlignment.Center,
