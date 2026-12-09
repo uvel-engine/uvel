@@ -3170,6 +3170,35 @@ public CSharpCompiler GetCompiler()
                 }
                 break;
 
+            case "Checked":
+            case "IsChecked":
+                if (control is UvelLiquidToggle)
+                {
+                    ((UvelLiquidToggle)control).SetChecked(strValue.Equals("true", StringComparison.OrdinalIgnoreCase), true, false);
+                    return;
+                }
+                break;
+
+            case "SelectedIndex":
+                if (control is UvelLiquidSegmented)
+                {
+                    int segIdx;
+                    if (int.TryParse(strValue, out segIdx))
+                        ((UvelLiquidSegmented)control).SelectTab(segIdx, true, false);
+                    return;
+                }
+                break;
+
+            case "Value":
+                if (control is UvelLiquidSlider)
+                {
+                    double slVal;
+                    if (double.TryParse(strValue, NumberStyles.Any, INV, out slVal))
+                        ((UvelLiquidSlider)control).SetSliderValue(slVal, false);
+                    return;
+                }
+                break;
+
             case "Text":
                 if (control is TextBlock)
                 {

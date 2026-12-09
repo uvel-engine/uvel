@@ -1756,6 +1756,7 @@ _tempDir = Path.Combine(Environment.CurrentDirectory, "build", "temp_" + Guid.Ne
         "DevToolsServer.cs",
         "UvelSystemApi.cs",
         "UvelOsControls.cs",
+        "UvelLiquidUI.cs",
         "UvelDaemonHost.cs",
         "UvelBridgeServer.cs"
     };

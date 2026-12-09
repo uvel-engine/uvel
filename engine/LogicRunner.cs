@@ -440,6 +440,11 @@ case "closepopup":
         case "pickfile":
             ExecuteOsPickFile(child);
             break;
+        case "islandnotify":
+        case "liveactivity":
+        case "dynamicisland":
+            ExecuteLiquidIslandNotify(child);
+            break;
 
         // Custom / Plugin Commands
         default:
@@ -5288,6 +5293,34 @@ private bool EvaluateSingleCondition(string condition)
                 string onPick = GetAttribute(node, "onPicked", "");
                 if (!string.IsNullOrEmpty(onPick))
                     _engine.ExecuteHandler(onPick);
+            }
+        }
+
+        private void ExecuteLiquidIslandNotify(XmlNode node)
+        {
+            string ctrlName = GetAttribute(node, "Control", "");
+            string icon = ReplaceStateVariables(GetAttribute(node, "Icon", "✦"));
+            string title = ReplaceStateVariables(GetAttribute(node, "Title", GetAttribute(node, "Text", "")));
+            string detail = ReplaceStateVariables(GetAttribute(node, "Detail", GetAttribute(node, "Subtitle", "")));
+            int duration = 3400;
+            int.TryParse(GetAttribute(node, "Duration", "3400"), out duration);
+
+            UvelDynamicIsland island = null;
+            if (!string.IsNullOrEmpty(ctrlName))
+            {
+                island = _engine.GetControl(ctrlName) as UvelDynamicIsland;
+            }
+            else
+            {
+                foreach (KeyValuePair<string, FrameworkElement> kv in _engine.Controls)
+                {
+                    if (kv.Value is UvelDynamicIsland) { island = (UvelDynamicIsland)kv.Value; break; }
+                }
+            }
+
+            if (island != null)
+            {
+                island.ShowLiveActivity(icon, title, detail, duration);
             }
         }
 
