@@ -79,6 +79,7 @@ DevToolsServer.cs ^
 UvelBridgeServer.cs ^
 UvelSystemApi.cs ^
 UvelOsControls.cs ^
+UvelLiquidUI.cs ^
 UvelDaemonHost.cs ^
 Program.cs ^
 ComponentSystem.cs ^

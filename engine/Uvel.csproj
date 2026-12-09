@@ -37,6 +37,7 @@
     <!-- Generative OS / Personal Ephemeral Software Subsystem -->
     <Compile Include="UvelSystemApi.cs" />
     <Compile Include="UvelOsControls.cs" />
+    <Compile Include="UvelLiquidUI.cs" />
     <Compile Include="UvelDaemonHost.cs" />
 
     <!-- Built-in Library & Experimental Native2D -->
