@@ -518,7 +518,6 @@ private void ExecuteImportManualC(XmlNode node)
     try
     {
         string content = System.IO.File.ReadAllText(fullPath, System.Text.Encoding.UTF8);
-        string code = "";
         string moduleId = id;
 
         if (fullPath.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
@@ -5014,7 +5013,7 @@ private bool EvaluateSingleCondition(string condition)
             string countVar = GetAttribute(node, "CountVar", targetVar + "_count");
             string listControl = GetAttribute(node, "Control", "");
 
-            List<UvelSystemApi.UvelFileEntry> files = UvelSystemApi.ScanDirectory(folder, exts, recursive, sort, limit, _engine.CurrentXmlPath);
+            List<UvelSystemApi.UvelFileRecord> files = UvelSystemApi.ScanDirectory(folder, exts, recursive, sort, limit, _engine.CurrentXmlPath);
             _engine.SetVariable(targetVar, UvelSystemApi.FileEntriesToJson(files));
             _engine.SetVariable(countVar, files.Count);
             if (files.Count > 0)
@@ -5034,7 +5033,7 @@ private bool EvaluateSingleCondition(string condition)
                 {
                     ListBox lb = (ListBox)ctrl;
                     lb.Items.Clear();
-                    foreach (UvelSystemApi.UvelFileEntry f in files)
+                    foreach (UvelSystemApi.UvelFileRecord f in files)
                     {
                         ListBoxItem item = new ListBoxItem
                         {
@@ -5056,7 +5055,7 @@ private bool EvaluateSingleCondition(string condition)
             string previewControl = GetAttribute(node, "PreviewControl", GetAttribute(node, "Control", ""));
             string tableControl = GetAttribute(node, "TableControl", "");
 
-            UvelSystemApi.UvelFileEntry latest = UvelSystemApi.GetLatestFile(folder, exts, recursive, _engine.CurrentXmlPath);
+            UvelSystemApi.UvelFileRecord latest = UvelSystemApi.GetLatestFile(folder, exts, recursive, _engine.CurrentXmlPath);
             if (latest == null)
             {
                 _engine.SetVariable(prefix + "_found", false);

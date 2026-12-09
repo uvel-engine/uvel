@@ -195,7 +195,7 @@ private void HydratePendingOsControls()
 
                 if (!string.IsNullOrWhiteSpace(autoLatestFolder))
                 {
-                    UvelSystemApi.UvelFileEntry latest = UvelSystemApi.GetLatestFile(autoLatestFolder, GetAttribute(node, "Extensions", ""), false, _engine.CurrentXmlPath);
+                    UvelSystemApi.UvelFileRecord latest = UvelSystemApi.GetLatestFile(autoLatestFolder, GetAttribute(node, "Extensions", ""), false, _engine.CurrentXmlPath);
                     if (latest != null)
                         preview.LoadFile(latest.FullPath);
                 }
@@ -492,7 +492,6 @@ private void ConvertElement(XmlNode node, StringBuilder xaml, int indent)
     }
 
     // Attributes
-    bool hasBackground = false;
     bool hasForeground = false;
 
     if (node.Attributes != null)
@@ -500,7 +499,6 @@ private void ConvertElement(XmlNode node, StringBuilder xaml, int indent)
         foreach (XmlAttribute attr in node.Attributes)
         {
             string lowerName = attr.Name.ToLower();
-            if (lowerName == "background" || lowerName == "bgcolor") hasBackground = true;
             if (lowerName == "foreground" || lowerName == "color") hasForeground = true;
 
             string xamlAttr = ConvertAttributeToXaml(elementName, attr.Name, ResolveValue(attr.Value));
@@ -2589,7 +2587,6 @@ private void ConvertButtonWithTemplate(XmlNode node, StringBuilder xaml, string 
         WireUpEventHandlersRecursive(uiNode);
     }), System.Windows.Threading.DispatcherPriority.Loaded);
 }
-        private int _autoNameCounter = 0;
 
 private void WireUpEventHandlersRecursive(XmlNode node)
 {

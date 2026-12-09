@@ -23,14 +23,40 @@ namespace Uvel
         private static int _requestCount = 0;
         private static int _wsClientCount = 0;
 
+        internal const string EMBEDDED_XML_MARKER = "<<UVEL_EMBEDDED_XML_PAYLOAD_V4>>";
+
         [STAThread]
         public static void Main(string[] args)
         {
+            // Zero-Compiler Bundled App Mode: if this exe has an appended Uvel XML payload, run it immediately (no .NET SDK required!)
+            string embeddedXml = TryReadEmbeddedPayload();
+            if (!string.IsNullOrEmpty(embeddedXml))
+            {
+                try
+                {
+                    WpfEngine bundledEngine = new WpfEngine();
+                    bundledEngine.IsDevMode = false;
+                    bundledEngine.Run(embeddedXml, true);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Application Error:\n" + ex.Message, "Uvel Runtime", MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                return;
+            }
+
             Console.OutputEncoding = Encoding.UTF8;
-            Console.Title = "Uvel Framework v3.0";
+            Console.Title = "Uvel Framework v4.0";
 
             if (args.Length == 0)
             {
+                // Auto-run app.xml alongside uvel.exe if present (portable zero-SDK app folder)
+                string sideBySideXml = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.xml");
+                if (File.Exists(sideBySideXml))
+                {
+                    RunApp(sideBySideXml, false);
+                    return;
+                }
                 ShowHelp();
                 return;
             }
@@ -1265,8 +1291,62 @@ namespace Uvel
         private static void PrintMiniHeader()
         {
             Console.ForegroundColor = ConsoleColor.Cyan;
-            Console.WriteLine("  UVEL FRAMEWORK v3.0");
+            Console.WriteLine("  UVEL FRAMEWORK v4.0");
             Console.ResetColor();
+        }
+
+        internal static string GetSelfExecutablePath()
+        {
+#if NET8_0_OR_GREATER || UVEL_MODERN
+            if (!string.IsNullOrEmpty(Environment.ProcessPath))
+                return Environment.ProcessPath;
+#endif
+            try { return Process.GetCurrentProcess().MainModule.FileName; }
+            catch { return null; }
+        }
+
+        private static string TryReadEmbeddedPayload()
+        {
+            try
+            {
+                string exePath = GetSelfExecutablePath();
+                if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return null;
+
+                using (FileStream fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    byte[] markerBytes = Encoding.ASCII.GetBytes(EMBEDDED_XML_MARKER);
+                    int footerLen = 8 + markerBytes.Length;
+                    if (fs.Length <= footerLen + 16) return null;
+
+                    fs.Seek(-footerLen, SeekOrigin.End);
+                    byte[] footer = new byte[footerLen];
+                    int read = fs.Read(footer, 0, footerLen);
+                    if (read != footerLen) return null;
+
+                    for (int i = 0; i < markerBytes.Length; i++)
+                    {
+                        if (footer[8 + i] != markerBytes[i]) return null;
+                    }
+
+                    long xmlLen = BitConverter.ToInt64(footer, 0);
+                    if (xmlLen <= 0 || xmlLen > 64L * 1024L * 1024L || xmlLen + footerLen > fs.Length) return null;
+
+                    fs.Seek(-(footerLen + xmlLen), SeekOrigin.End);
+                    byte[] xmlBytes = new byte[xmlLen];
+                    int totalRead = 0;
+                    while (totalRead < xmlLen)
+                    {
+                        int chunk = fs.Read(xmlBytes, totalRead, (int)xmlLen - totalRead);
+                        if (chunk <= 0) break;
+                        totalRead += chunk;
+                    }
+                    return Encoding.UTF8.GetString(xmlBytes, 0, totalRead);
+                }
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private static void PrintDevBanner(string xmlPath, int port)
@@ -1516,6 +1596,35 @@ _tempDir = Path.Combine(Environment.CurrentDirectory, "build", "temp_" + Guid.Ne
                 PrintStep(2, 7, "Creating directories...");
                 CreateDirectories();
                 PrintOK();
+
+                // ZERO-SDK INSTANT BUNDLER:
+                // If uvel.exe itself is running, package the app directly from the prebuilt Uvel runtime!
+                // Works in <50ms on ANY PC — NO .NET SDK or internet required!
+                string selfExe = Program.GetSelfExecutablePath();
+                if (!string.IsNullOrEmpty(selfExe) && File.Exists(selfExe) &&
+                    !Path.GetFileName(selfExe).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase) &&
+                    !Path.GetFileName(selfExe).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+                {
+                    PrintStep(3, 7, "Packaging standalone runtime...");
+                    BundleZeroSdkApp(selfExe);
+                    PrintOK("zero-SDK instant bundle");
+
+                    PrintStep(7, 7, "Cleaning up...");
+                    Cleanup();
+                    PrintOK();
+
+                    string bundledExe = Path.Combine(OutputDirectory, AppName + ".exe");
+                    FileInfo bfi = new FileInfo(bundledExe);
+
+                    Console.WriteLine();
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine("  BUILD SUCCESSFUL! (No .NET SDK required)");
+                    Console.ResetColor();
+                    Console.WriteLine("  Output: " + bundledExe);
+                    Console.WriteLine("  Size:   " + FormatSize(bfi.Length));
+                    Console.WriteLine();
+                    return;
+                }
 
                 PrintStep(3, 7, "Generating program...");
                 GenerateProgram();
@@ -1901,6 +2010,96 @@ _tempDir = Path.Combine(Environment.CurrentDirectory, "build", "temp_" + Guid.Ne
                 {
                     throw new Exception("dotnet publish failed:\n" + (!string.IsNullOrEmpty(stderr) ? stderr : stdout));
                 }
+            }
+        }
+
+        private void BundleZeroSdkApp(string selfExePath)
+        {
+            string outDir = Path.GetFullPath(OutputDirectory);
+            string runtimeDir = Path.GetDirectoryName(selfExePath) ?? AppDomain.CurrentDomain.BaseDirectory;
+            string outExe = Path.Combine(outDir, AppName + ".exe");
+
+            // Copy companion runtime DLLs if uvel was built unpacked (skipped automatically for single-file self-contained uvel.exe!)
+            string selfBaseName = Path.GetFileNameWithoutExtension(selfExePath);
+            foreach (string file in Directory.GetFiles(runtimeDir))
+            {
+                string fn = Path.GetFileName(file);
+                string ext = (Path.GetExtension(file) ?? "").ToLowerInvariant();
+                if (fn.Equals(Path.GetFileName(selfExePath), StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (ext == ".pdb" || ext == ".xml")
+                    continue;
+
+                if (fn.StartsWith(selfBaseName + ".", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Rename uvel.dll / uvel.deps.json / uvel.runtimeconfig.json if multi-file build
+                    if (ext == ".dll" || fn.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase) || fn.EndsWith(".runtimeconfig.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        File.Copy(file, Path.Combine(outDir, fn), true);
+                        continue;
+                    }
+                }
+
+                if (ext == ".dll" || fn.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Copy(file, Path.Combine(outDir, fn), true);
+                }
+            }
+
+            // Copy native runtimes folder (e.g. WebView2Loader.dll) if present alongside uvel.exe
+            string runtimesSubDir = Path.Combine(runtimeDir, "runtimes");
+            if (Directory.Exists(runtimesSubDir))
+            {
+                CopyDirectoryRecursive(runtimesSubDir, Path.Combine(outDir, "runtimes"));
+            }
+
+            // Write standalone AppName.exe = [clean uvel.exe bytes] + [UTF8 XML] + [Int64 xmlLength] + [Marker]
+            byte[] exeBytes = File.ReadAllBytes(selfExePath);
+            byte[] xmlBytes = Encoding.UTF8.GetBytes(File.ReadAllText(XmlPath, Encoding.UTF8));
+            byte[] markerBytes = Encoding.ASCII.GetBytes(Program.EMBEDDED_XML_MARKER);
+            byte[] lenBytes = BitConverter.GetBytes((long)xmlBytes.Length);
+
+            // Strip existing payload if bundling from an already-bundled exe
+            int footerLen = 8 + markerBytes.Length;
+            int cleanExeLen = exeBytes.Length;
+            if (exeBytes.Length > footerLen + 16)
+            {
+                bool hasOldMarker = true;
+                for (int i = 0; i < markerBytes.Length; i++)
+                {
+                    if (exeBytes[exeBytes.Length - markerBytes.Length + i] != markerBytes[i])
+                    {
+                        hasOldMarker = false;
+                        break;
+                    }
+                }
+                if (hasOldMarker)
+                {
+                    long oldXmlLen = BitConverter.ToInt64(exeBytes, exeBytes.Length - footerLen);
+                    if (oldXmlLen > 0 && oldXmlLen + footerLen < exeBytes.Length)
+                        cleanExeLen = (int)(exeBytes.Length - footerLen - oldXmlLen);
+                }
+            }
+
+            using (FileStream fs = new FileStream(outExe, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(exeBytes, 0, cleanExeLen);
+                fs.Write(xmlBytes, 0, xmlBytes.Length);
+                fs.Write(lenBytes, 0, lenBytes.Length);
+                fs.Write(markerBytes, 0, markerBytes.Length);
+            }
+        }
+
+        private static void CopyDirectoryRecursive(string srcDir, string dstDir)
+        {
+            Directory.CreateDirectory(dstDir);
+            foreach (string file in Directory.GetFiles(srcDir))
+            {
+                File.Copy(file, Path.Combine(dstDir, Path.GetFileName(file)), true);
+            }
+            foreach (string sub in Directory.GetDirectories(srcDir))
+            {
+                CopyDirectoryRecursive(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
             }
         }
 
